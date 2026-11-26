@@ -1636,3 +1636,154 @@ def test_graph_page_hands_the_scan_limit_to_the_js(client, db_session):
     js = (Path(__file__).resolve().parent.parent / 'static' / 'js'
           / 'graph_view_chart.js').read_text(encoding='utf-8')
     assert 'const MAX_SCAN_FOV_DEG = NOVA_GRAPH_DATA.scanMaxFovDeg;' in js
+
+
+# --- /search_object: SIMBAD main ID / object type as additional keys, not_found code ---
+# Synthetic values only (no real astronomical data).
+
+def _fake_ra_dec_found(object_name):
+    return {
+        "Object": object_name, "Constellation": "N/A", "Common Name": object_name,
+        "RA (hours)": 1.0, "DEC (degrees)": 2.0, "Project": "none", "Type": "N/A",
+        "SIMBAD Names": [], "SIMBAD Name": None,
+        "SIMBAD Main ID": "TEST 1", "SIMBAD Object Type": "TST",
+        "Magnitude": "N/A", "Size": "N/A", "SB": "N/A", "ActiveProject": False,
+    }
+
+
+def test_search_object_returns_simbad_main_id_and_type(client, monkeypatch):
+    monkeypatch.setattr("nova.blueprints.core.get_ra_dec", _fake_ra_dec_found)
+
+    resp = client.post("/search_object", json={"object": "TYPED 1"})
+
+    assert resp.status_code == 200
+    data = resp.get_json()["data"]
+    assert data["SIMBAD Main ID"] == "TEST 1"
+    assert data["SIMBAD Object Type"] == "TST"
+    # existing keys untouched
+    for key in ("Object", "Constellation", "Common Name", "RA (hours)", "DEC (degrees)",
+                "Project", "Type", "SIMBAD Names", "SIMBAD Name", "Magnitude", "Size",
+                "SB", "ActiveProject"):
+        assert key in data, key
+    assert data["Object"] == "TYPED 1"
+    assert data["Common Name"] == "TYPED 1"
+    assert data["Type"] == "N/A"
+
+
+def test_search_object_not_found_adds_code(client, monkeypatch):
+    def fake_get_ra_dec(object_name):
+        return {
+            "Object": object_name, "Constellation": "N/A",
+            "Common Name": "Error: SIMBAD lookup failed (ValueError)",
+            "RA (hours)": None, "DEC (degrees)": None, "Project": "none", "Type": "N/A",
+            "SIMBAD Names": [], "SIMBAD Name": None,
+            "Magnitude": "N/A", "Size": "N/A", "SB": "N/A", "ActiveProject": False,
+            "SIMBADNotFound": True,
+        }
+    monkeypatch.setattr("nova.blueprints.core.get_ra_dec", fake_get_ra_dec)
+
+    resp = client.post("/search_object", json={"object": "TEST 404"})
+
+    assert resp.status_code == 404
+    body = resp.get_json()
+    assert body == {"status": "error", "code": "not_found",
+                    "message": "Error: SIMBAD lookup failed (ValueError)"}
+
+
+def test_search_object_other_failure_has_no_code(client, monkeypatch):
+    def fake_get_ra_dec(object_name):
+        return {
+            "Object": object_name, "Constellation": "N/A",
+            "Common Name": "Error: SIMBAD lookup failed (RuntimeError)",
+            "RA (hours)": None, "DEC (degrees)": None, "Project": "none", "Type": "N/A",
+            "SIMBAD Names": [], "SIMBAD Name": None,
+            "Magnitude": "N/A", "Size": "N/A", "SB": "N/A", "ActiveProject": False,
+        }
+    monkeypatch.setattr("nova.blueprints.core.get_ra_dec", fake_get_ra_dec)
+
+    resp = client.post("/search_object", json={"object": "TEST 500"})
+
+    assert resp.status_code == 404
+    assert "code" not in resp.get_json()
+
+
+# --- /fetch_object_details: optional simbad_id, old behaviour without it ---
+
+def _record_astronomical_data(monkeypatch):
+    calls = []
+
+    def fake(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {"object_type": "TST", "magnitude": 1.0, "size_arcmin": 2.0,
+                "surface_brightness": 3.0, "simbad_unavailable": False}
+    monkeypatch.setattr("nova.blueprints.core.nova_data_fetcher.get_astronomical_data", fake)
+    return calls
+
+
+def test_fetch_object_details_uses_simbad_id_when_sent(client, monkeypatch):
+    calls = _record_astronomical_data(monkeypatch)
+
+    resp = client.post("/fetch_object_details",
+                       json={"object": "TYPED 1", "simbad_id": "  TEST 1 "})
+
+    assert resp.status_code == 200
+    assert calls == [(("TYPED 1",), {"simbad_name": "TEST 1"})]
+    assert resp.get_json() == {"status": "success",
+                               "data": {"Type": "TST", "Magnitude": 1.0, "Size": 2.0, "SB": 3.0}}
+
+
+@pytest.mark.parametrize("payload", [
+    {"object": "TYPED 1"},
+    {"object": "TYPED 1", "simbad_id": ""},
+    {"object": "TYPED 1", "simbad_id": "   "},
+    {"object": "TYPED 1", "simbad_id": None},
+    {"object": "TYPED 1", "simbad_id": 123},
+])
+def test_fetch_object_details_without_simbad_id_unchanged(client, monkeypatch, payload):
+    calls = _record_astronomical_data(monkeypatch)
+
+    resp = client.post("/fetch_object_details", json=payload)
+
+    assert resp.status_code == 200
+    assert calls == [(("TYPED 1",), {})]     # exactly the old call
+    assert resp.get_json() == {"status": "success",
+                               "data": {"Type": "TST", "Magnitude": 1.0, "Size": 2.0, "SB": 3.0}}
+
+
+def _fake_ra_dec_with_type(otype):
+    def fake(object_name):
+        data = _fake_ra_dec_found(object_name)
+        data["SIMBAD Object Type"] = otype
+        return data
+    return fake
+
+
+def test_search_object_adds_readable_type_label(client, monkeypatch):
+    monkeypatch.setattr("nova.blueprints.core.get_ra_dec", _fake_ra_dec_with_type("G"))
+
+    data = client.post("/search_object", json={"object": "TYPED 1"}).get_json()["data"]
+
+    assert data["SIMBAD Object Type Label"] == "Galaxy"
+    assert data["SIMBAD Object Type"] == "G"   # raw code unchanged
+    assert data["Type"] == "N/A"               # form Type unchanged
+
+
+def test_search_object_unknown_type_label_falls_back_to_code(client, monkeypatch):
+    monkeypatch.setattr("nova.blueprints.core.get_ra_dec", _fake_ra_dec_with_type("TST"))
+
+    data = client.post("/search_object", json={"object": "TYPED 1"}).get_json()["data"]
+
+    assert data["SIMBAD Object Type Label"] == "TST"
+    assert data["SIMBAD Object Type"] == "TST"
+
+
+def test_search_object_without_simbad_type_adds_no_label(client, monkeypatch):
+    def fake(object_name):
+        data = _fake_ra_dec_found(object_name)
+        del data["SIMBAD Object Type"]
+        return data
+    monkeypatch.setattr("nova.blueprints.core.get_ra_dec", fake)
+
+    data = client.post("/search_object", json={"object": "TYPED 1"}).get_json()["data"]
+
+    assert "SIMBAD Object Type Label" not in data

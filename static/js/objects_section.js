@@ -856,6 +856,98 @@
         box.hidden = false;
     }
 
+    // --- Search status box in the add form (#add_object_status) ---
+    // Each Search click (and each form reset) bumps the sequence number, so
+    // answers that arrive for an older search never touch the box or the form.
+    let addSearchSeq = 0;
+
+    const ADD_STATUS_ICONS = {
+        loading: '<svg class="nova-toast-spinner" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 2.5a5.5 5.5 0 1 1-5.5 5.5"/></svg>',
+        info: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 7.5v4.5M8 4.5v.01"/></svg>',
+        error: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l6 6M11 5l-6 6"/></svg>'
+    };
+
+    /**
+     * Show the add-form status box.
+     * @param {'loading'|'info'|'error'} state
+     * @param {string|Node} main  — main line (text, or a node from buildSimbadSummary)
+     * @param {string} [note]     — optional muted second line
+     */
+    function setAddObjectStatus(state, main, note) {
+        const box = document.getElementById('add_object_status');
+        if (!box) return;
+        box.className = 'add-object-status add-object-status--' + state;
+        box.textContent = '';
+
+        const icon = document.createElement('span');
+        icon.className = 'add-object-status-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.innerHTML = ADD_STATUS_ICONS[state] || ADD_STATUS_ICONS.info;
+
+        const body = document.createElement('div');
+        body.className = 'add-object-status-body';
+        const mainEl = document.createElement('div');
+        mainEl.className = 'add-object-status-main';
+        if (main instanceof Node) mainEl.appendChild(main);
+        else mainEl.textContent = main || '';
+        body.appendChild(mainEl);
+        if (note) {
+            const noteEl = document.createElement('div');
+            noteEl.className = 'add-object-status-note';
+            noteEl.textContent = note;
+            body.appendChild(noteEl);
+        }
+
+        box.appendChild(icon);
+        box.appendChild(body);
+        box.hidden = false;
+    }
+
+    function clearAddObjectStatus() {
+        const box = document.getElementById('add_object_status');
+        if (!box) return;
+        box.textContent = '';
+        box.className = 'add-object-status';
+        box.hidden = true;
+    }
+
+    function hasStatusValue(value) {
+        if (value === null || value === undefined) return false;
+        const text = String(value).trim();
+        return text !== '' && !['N/A', 'None', 'null', 'undefined', '--'].includes(text);
+    }
+
+    /**
+     * "SIMBAD IDENTIFIED: M 31 · Galaxy · Andromeda": micro-label, then the
+     * SIMBAD main ID (mono) · readable object type · constellation name.
+     * Empty parts are left out; with none left, the fallback text follows the label.
+     */
+    function buildSimbadSummary(mainId, objectType, constellation, fallback) {
+        const parts = [];
+        if (hasStatusValue(mainId)) parts.push({ text: String(mainId).trim(), isId: true });
+        if (hasStatusValue(objectType)) parts.push({ text: String(objectType).trim() });
+        if (hasStatusValue(constellation)) parts.push({ text: String(constellation).trim() });
+        if (!parts.length) parts.push({ text: String(fallback || '').trim() });
+        const frag = document.createDocumentFragment();
+        const label = document.createElement('span');
+        label.className = 'add-object-status-label';
+        label.textContent = window.t('simbad_identified');
+        frag.appendChild(label);
+        parts.forEach((part, i) => {
+            if (i > 0) {
+                const sep = document.createElement('span');
+                sep.className = 'add-object-status-sep';
+                sep.textContent = '·';
+                frag.appendChild(sep);
+            }
+            const span = document.createElement('span');
+            if (part.isId) span.className = 'add-object-status-id';
+            span.textContent = part.text;
+            frag.appendChild(span);
+        });
+        return frag;
+    }
+
     function resetAddObjectForm() {
         const fieldsToClear = [
             'new_object', 'new_name', 'new_ra', 'new_dec', 'new_constellation',
@@ -890,6 +982,8 @@
         if (newIsShared) newIsShared.checked = false;
 
         document.getElementById('object_result').innerHTML = '';
+        addSearchSeq++; // late answers from the cancelled search are ignored
+        clearAddObjectStatus();
 
         document.getElementById('submit_new_object').style.display = 'inline-block';
         document.getElementById('confirm_add_object').style.display = 'none';
@@ -976,7 +1070,10 @@
 
                     // 1. Normalize the name, just as you requested
                     const normName = normalizeObjectNameJS(objectName);
-                    resultDiv.innerHTML = '<p class="progress-message">Checking your local library for ' + window.escapeHtml(normName) + '...</p>';
+                    const searchSeq = ++addSearchSeq;
+                    const isCurrentSearch = () => searchSeq === addSearchSeq;
+                    resultDiv.innerHTML = ''; // #object_result now only holds Confirm/save errors
+                    setAddObjectStatus('loading', window.t('checking_library'));
 
                     // --- 2. NEW LOGIC: PATH A (Check Local DB First) ---
                     // It calls the /api/get_object_data/ endpoint with the *normalized* name
@@ -990,7 +1087,8 @@
                     })
                     .then(data => {
                         // --- PATH A: SUCCESS - Object Found Locally ---
-                        resultDiv.innerHTML = `<p class="message">Object '${window.escapeHtml(normName)}' found in your library. Loading for edit.</p>`;
+                        if (!isCurrentSearch()) return;
+                        setAddObjectStatus('info', window.t('object_found_in_library'));
 
                         // Populate form with YOUR LOCAL data
                         objectNameInput.value = data.Object; // Use the canonical name
@@ -1033,10 +1131,12 @@
                     .catch(err => {
                         // --- 3. PATH B: FAILED - Object Not Local, Search SIMBAD ---
                         // This is the ORIGINAL search logic, running only if the local check fails
-                        resultDiv.innerHTML = `<p class="progress-message">${window.escapeHtml(err.message)}</p>`;
+                        if (!isCurrentSearch()) return;
+                        setAddObjectStatus('loading', window.t('searching_simbad_for', { id: objectName }));
 
                         fetch("/search_object", { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ object: objectName })})
                         .then(r => r.json()).then(data => {
+                          if (!isCurrentSearch()) return;
                           if (data && data.code === "already_in_library") {
                             const alreadyErr = new Error(data.message);
                             alreadyErr.alreadyInLibrary = true;
@@ -1061,7 +1161,16 @@
                           document.getElementById('new_is_active').checked = true;
                           // --- END NEW ---
 
-                          resultDiv.innerHTML = `<p class="message">Found: ${window.escapeHtml(data.data["Common Name"])}. <span class="progress-message">Fetching details...</span></p>`;
+                          // What SIMBAD identified; the details fetch below asks about this same object
+                          const simbadMainId = data.data["SIMBAD Main ID"] || '';
+                          // Readable type / full constellation name for the box; raw code / abbreviation as fallback
+                          const simbadObjectType = data.data["SIMBAD Object Type Label"] || data.data["SIMBAD Object Type"] || '';
+                          const simbadConstellation = data.data["Constellation Name"] || data.data["Constellation"] || '';
+                          const showSimbadResult = (note) => {
+                            const summary = buildSimbadSummary(simbadMainId, simbadObjectType, simbadConstellation, objectName);
+                            setAddObjectStatus('info', summary, note);
+                          };
+                          setAddObjectStatus('loading', window.t('loading_details'));
 
                           // Set form state to "Confirm Add" right away; details load in the background
                           ['confirm_add_object', 'edit_object', 'cancel_add_object'].forEach(id => {
@@ -1071,10 +1180,12 @@
 
                           // Non-blocking details fetch with a 20s timeout. Its own chain, so
                           // failures here never reach PATH C below.
-                          const isStale = () => document.getElementById('new_object').value.trim() !== objectName;
+                          const isStale = () => !isCurrentSearch() || document.getElementById('new_object').value.trim() !== objectName;
                           const detailsController = new AbortController();
                           const detailsTimeout = setTimeout(() => detailsController.abort(), 20000);
-                          fetch("/fetch_object_details", { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ object: objectName }), signal: detailsController.signal })
+                          const detailsBody = { object: objectName };
+                          if (simbadMainId) detailsBody.simbad_id = simbadMainId;
+                          fetch("/fetch_object_details", { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(detailsBody), signal: detailsController.signal })
                           .then(r => r.json()).then(extra => {
                             if (isStale()) return;
                             if (extra.code === 'simbad_unavailable') {
@@ -1087,8 +1198,7 @@
                             document.getElementById('new_magnitude').value = extra.data.Magnitude || '';
                             document.getElementById('new_size').value = extra.data.Size || '';
                             document.getElementById('new_sb').value = extra.data.SB || '';
-                            const commonName = document.getElementById('new_name').value;
-                            resultDiv.innerHTML = `<p class="message">Found: ${window.escapeHtml(commonName)}. Details loaded from SIMBAD.</p>`;
+                            showSimbadResult();
                           })
                           .catch(detailsErr => {
                             if (isStale()) return;
@@ -1098,27 +1208,26 @@
                                 if (el) el.readOnly = false;
                             });
                             if (detailsErr && detailsErr.code === 'simbad_unavailable') {
-                              resultDiv.innerHTML = `<p class="error">${window.escapeHtml(window.t('simbad_unavailable'))}</p>`;
+                              showSimbadResult(window.t('simbad_not_reachable'));
                             } else {
-                              const commonName = document.getElementById('new_name').value;
-                              resultDiv.innerHTML = `<p class="message">Found: ${window.escapeHtml(commonName)}. Extra details unavailable — you can fill them in manually.</p>`;
+                              showSimbadResult(window.t('details_unavailable_manual'));
                             }
                           })
                           .finally(() => clearTimeout(detailsTimeout));
                         })
                         .catch(simbadErr => {
+                          if (!isCurrentSearch()) return;
                           if (simbadErr && simbadErr.alreadyInLibrary) {
-                            // Already in the library: show only the server message and
-                            // leave the form exactly as it was before the search.
-                            resultDiv.innerHTML = `<p class="error">${window.escapeHtml(simbadErr.message)}</p>`;
+                            // Already in the library: show only the server message (translated
+                            // server-side) and leave the form exactly as it was before the search.
+                            setAddObjectStatus('error', simbadErr.message);
                             return;
                           }
                           // --- 4. PATH C: BOTH LOCAL AND SIMBAD FAILED ---
-                          if (simbadErr && simbadErr.code === 'simbad_unavailable') {
-                            resultDiv.innerHTML = `<p class="error">${window.escapeHtml(window.t('simbad_unavailable'))}<br>You can now add the object manually and click 'Confirm Add'.</p>`;
-                          } else {
-                            resultDiv.innerHTML = `<p class="error">Error: ${window.escapeHtml(simbadErr.message)}.<br>You can now add the object manually and click 'Confirm Add'.</p>`;
-                          }
+                          let searchErrorKey = 'simbad_error';
+                          if (simbadErr && simbadErr.code === 'simbad_unavailable') searchErrorKey = 'simbad_not_reachable';
+                          else if (simbadErr && simbadErr.code === 'not_found') searchErrorKey = 'not_found_in_simbad';
+                          setAddObjectStatus('error', window.t(searchErrorKey), window.t('add_object_manually_hint'));
                           ['confirm_add_object', 'edit_object', 'cancel_add_object'].forEach(id => {
                               if (document.getElementById(id)) document.getElementById(id).style.display = 'inline-block';
                           });

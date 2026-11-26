@@ -20,6 +20,7 @@ from typing import Optional
 from collections.abc import Mapping
 
 from flask import g, has_request_context, current_app, session, request
+from flask_babel import lazy_gettext as _l
 from sqlalchemy import update as sa_update
 from sqlalchemy.orm import selectinload
 from astropy.coordinates import SkyCoord, get_constellation, EarthLocation, AltAz, get_body
@@ -1464,6 +1465,82 @@ def pick_simbad_common_name(names):
     return None
 
 
+def _simbad_text_cell(result, column):
+    """
+    First-row text of a SIMBAD result column (column name matched in any case),
+    with runs of whitespace collapsed. None when the column is missing, masked
+    or empty.
+    """
+    col = next((c for c in result.colnames if c.lower() == column), None)
+    if col is None:
+        return None
+    try:
+        value = result[col][0]
+    except Exception:
+        return None
+    if value is None or np.ma.is_masked(value):
+        return None
+    if isinstance(value, (bytes, bytearray)):
+        value = value.decode('utf-8', errors='replace')
+    text = ' '.join(str(value).split())
+    return text or None
+
+
+# Readable labels for common deep-sky SIMBAD object types, keyed by the short
+# otype code SIMBAD returns. Codes and meanings from SIMBAD's otypedef table
+# (Harvard mirror, 2026-11-26). Codes not listed here are shown as-is.
+SIMBAD_OTYPE_LABELS = {
+    # Galaxies
+    "G": _l("Galaxy"),
+    "AGN": _l("Active galaxy"),
+    "LIN": _l("Active galaxy"),
+    "SyG": _l("Seyfert galaxy"),
+    "Sy1": _l("Seyfert galaxy"),
+    "Sy2": _l("Seyfert galaxy"),
+    "SBG": _l("Starburst galaxy"),
+    "rG": _l("Radio galaxy"),
+    "IG": _l("Interacting galaxies"),
+    "PaG": _l("Pair of galaxies"),
+    "GiP": _l("Galaxy in a pair"),
+    "GiG": _l("Galaxy in a group"),
+    "GiC": _l("Galaxy in a cluster"),
+    "BiC": _l("Brightest galaxy in a cluster"),
+    "LSB": _l("Low surface brightness galaxy"),
+    "bCG": _l("Blue compact galaxy"),
+    "EmG": _l("Emission-line galaxy"),
+    "H2G": _l("HII galaxy"),
+    # Groups and clusters of galaxies
+    "ClG": _l("Cluster of galaxies"),
+    "GrG": _l("Group of galaxies"),
+    "CGG": _l("Compact group of galaxies"),
+    # Nebulae
+    "PN": _l("Planetary nebula"),
+    "HII": _l("HII region"),
+    "GNe": _l("Nebula"),
+    "RNe": _l("Reflection nebula"),
+    "DNe": _l("Dark nebula"),
+    "SNR": _l("Supernova remnant"),
+    # Star clusters
+    "OpC": _l("Open cluster"),
+    "GlC": _l("Globular cluster"),
+    "Cl*": _l("Star cluster"),
+    # Star formation
+    "SFR": _l("Star-forming region"),
+    "MoC": _l("Molecular cloud"),
+}
+
+
+def simbad_object_type_label(otype):
+    """
+    Readable, translated label for a SIMBAD otype code ("G" -> "Galaxy").
+    Unknown codes come back unchanged; empty input gives None.
+    """
+    if not otype:
+        return None
+    label = SIMBAD_OTYPE_LABELS.get(otype)
+    return str(label) if label is not None else otype
+
+
 def get_ra_dec(object_name, objects_map=None):
     """
     Looks up RA/DEC and other details for an object.
@@ -1531,12 +1608,14 @@ def get_ra_dec(object_name, objects_map=None):
     project_to_use = obj_entry.get("Project", default_project) if obj_entry else default_project
     active_project_to_use = obj_entry.get("ActiveProject", default_active_project) if obj_entry else default_active_project
 
+    not_found = False
     try:
         # Request standard coordinates. Our parsing logic handles both Decimal
         # (try block) and Sexagesimal (except block).
         result = simbad_service.query_object(
             object_name, fields=('main_id', 'ra', 'dec', 'otype', 'ids'))
         if result is None or len(result) == 0:
+            not_found = True
             raise ValueError(f"No results for '{object_name}' in SIMBAD.")
 
         # Find the columns (handling the rename to generic 'ra'/'dec')
@@ -1562,8 +1641,10 @@ def get_ra_dec(object_name, objects_map=None):
         try:
             coords = SkyCoord(ra=ra_hours_simbad * u.hourangle, dec=dec_degrees_simbad * u.deg)
             constellation_simbad = get_constellation(coords, short_name=True)
+            constellation_name_simbad = get_constellation(coords)  # full Latin name
         except Exception:
             constellation_simbad = "N/A"
+            constellation_name_simbad = None
 
         simbad_ids = result['ids'][0] if 'ids' in result.colnames and len(result['ids']) > 0 else None
         simbad_names = list_simbad_common_names(simbad_ids)
@@ -1573,6 +1654,9 @@ def get_ra_dec(object_name, objects_map=None):
             "Type": "N/A",
             "SIMBAD Names": simbad_names,
             "SIMBAD Name": pick_simbad_common_name(simbad_names),
+            "SIMBAD Main ID": _simbad_text_cell(result, 'main_id'),
+            "SIMBAD Object Type": _simbad_text_cell(result, 'otype'),
+            "Constellation Name": constellation_name_simbad,
             "Magnitude": "N/A", "Size": "N/A", "SB": "N/A", "ActiveProject": active_project_to_use
         }
     except simbad_service.SimbadUnavailableError:
@@ -1585,13 +1669,16 @@ def get_ra_dec(object_name, objects_map=None):
             "SIMBADUnavailable": True,
         }
     except Exception as ex:
-        return {
+        failed = {
             "Object": object_name, "Constellation": "N/A",
             "Common Name": f"Error: SIMBAD lookup failed ({type(ex).__name__})",
             "RA (hours)": None, "DEC (degrees)": None, "Project": project_to_use, "Type": "N/A",
             "SIMBAD Names": [], "SIMBAD Name": None,
             "Magnitude": "N/A", "Size": "N/A", "SB": "N/A", "ActiveProject": active_project_to_use
         }
+        if not_found:
+            failed["SIMBADNotFound"] = True
+        return failed
 
 
 # === Object Name Normalization ===

@@ -277,12 +277,14 @@
                 <div>
                   <label class="long-label" for="new_object">{{ _('Object ID') }}:</label>
                   <input type="text" name="new_object" id="new_object" class="long" placeholder="{{ _('e.g., NGC 1234') }}">
+                  <button id="submit_new_object" type="button" class="action-button">{{ _('Search') }}</button>
                 </div>
                 <div>
                   <label class="long-label" for="new_name">{{ _('Name') }}:</label>
                   <input type="text" name="new_name" id="new_name" class="wide" placeholder="{{ _('Enter common name') }}">
                 </div>
               </div>
+              <div id="add_object_status" class="add-object-status" role="status" aria-live="polite" hidden></div>
               <div class="row">
                 <div>
                   <label class="long-label" for="new_ra">{{ _('RA (Hours)') }}:</label>
@@ -354,10 +356,9 @@
               </div>
 
               <div>
-                  <button id="submit_new_object" type="button" class="action-button">{{ _('Search') }}</button>
+                  <button id="cancel_add_object" type="button" class="inline-button-ghost" style="display:none;">{{ _('Cancel') }}</button>
+                  <button id="edit_object" type="button" class="inline-button-ghost" style="display:none;">{{ _('Edit') }}</button>
                   <button id="confirm_add_object" type="button" class="action-button" style="display:none;">{{ _('Confirm Add') }}</button>
-                  <button id="edit_object" type="button" class="action-button" style="display:none;">{{ _('Edit') }}</button>
-                  <button id="cancel_add_object" type="button" class="action-button" style="display:none; background-color: var(--accent-slate);">{{ _('Cancel') }}</button>
               </div>
             </div>
 

@@ -183,9 +183,13 @@ def get_magnitude_from_hyperleda(object_name):
         return None
 
 
-def get_magnitude(object_name, deadline=None):
-    """Try multiple sources to fetch the apparent magnitude, tracking the source."""
-    magnitude_val = get_magnitude_from_simbad(object_name)
+def get_magnitude(object_name, deadline=None, simbad_name=None):
+    """Try multiple sources to fetch the apparent magnitude, tracking the source.
+
+    simbad_name, when given, is used for the SIMBAD lookup only; VizieR and
+    HyperLEDA still use object_name.
+    """
+    magnitude_val = get_magnitude_from_simbad(simbad_name or object_name)
     if magnitude_val is not None: return {"value": magnitude_val, "source": "SIMBAD"}
     if deadline is not None and time.monotonic() >= deadline:
         print(f"[INFO] Time budget exceeded for {object_name}, skipping VizieR/HyperLEDA magnitude lookup")
@@ -305,9 +309,13 @@ def get_angular_size_from_hyperleda(object_name):
         return None
 
 
-def get_angular_size(object_name, deadline=None):
-    """Try multiple sources to fetch the angular size (major axis in arcmin) with source info."""
-    size = get_angular_size_from_simbad(object_name)
+def get_angular_size(object_name, deadline=None, simbad_name=None):
+    """Try multiple sources to fetch the angular size (major axis in arcmin) with source info.
+
+    simbad_name, when given, is used for the SIMBAD lookup only; VizieR and
+    HyperLEDA still use object_name.
+    """
+    size = get_angular_size_from_simbad(simbad_name or object_name)
     if size and size.get("value") is not None: return size
     if deadline is not None and time.monotonic() >= deadline:
         print(f"[INFO] Time budget exceeded for {object_name}, skipping VizieR/HyperLEDA angular size lookup")
@@ -412,18 +420,21 @@ def calculate_surface_brightness(magnitude, size_arcmin):
         return None
 
 
-def get_astronomical_data(object_name, stellarium_ip="localhost", port=8090):
+def get_astronomical_data(object_name, stellarium_ip="localhost", port=8090, simbad_name=None):
     """
     Main function to retrieve astronomical data for a given object name.
     Queries SIMBAD, VizieR, and optionally Stellarium.
     Returns a dictionary with the findings (Type, Mag, Size, SB).
+
+    simbad_name (optional): SIMBAD main ID to use for the SIMBAD lookups.
+    VizieR, HyperLEDA and Stellarium always use object_name.
     """
     print(f"\n{'=' * 10} Searching for: {object_name} {'=' * 10}")
     deadline = time.monotonic() + TOTAL_BUDGET
-    obj_type = get_object_type_from_simbad(object_name)
+    obj_type = get_object_type_from_simbad(simbad_name or object_name)
     type_source = "SIMBAD" if obj_type else None
-    mag_data = get_magnitude(object_name, deadline=deadline)
-    size_data = get_angular_size(object_name, deadline=deadline)
+    mag_data = get_magnitude(object_name, deadline=deadline, simbad_name=simbad_name)
+    size_data = get_angular_size(object_name, deadline=deadline, simbad_name=simbad_name)
     stell_data = None
     needs_fallback = (obj_type is None) or (mag_data["value"] is None) or (size_data["value"] is None)
     if needs_fallback and time.monotonic() >= deadline:

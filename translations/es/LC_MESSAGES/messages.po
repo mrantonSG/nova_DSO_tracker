@@ -8749,6 +8749,151 @@ msgstr "Sin conexión a Internet — se cambió a Vista sin conexión."
 msgid "Internet connection is back — Offline view switched off."
 msgstr "La conexión a Internet ha vuelto — Vista sin conexión desactivada."
 
+#: templates/base.html:185
+#, python-format
+msgid "Searching SIMBAD for %(id)s…"
+msgstr "Buscando %(id)s en SIMBAD…"
+
+#: templates/base.html:186
+msgid "Loading details…"
+msgstr "Cargando detalles…"
+
+#: templates/base.html:187
+msgid "Not found in SIMBAD"
+msgstr "No encontrado en SIMBAD"
+
+#: templates/base.html:188
+msgid "SIMBAD is not reachable"
+msgstr "SIMBAD no está accesible"
+
+#: templates/base.html:189
+msgid "Details unavailable — you can fill them in manually."
+msgstr "Detalles no disponibles: puede rellenarlos manualmente."
+
+#: templates/base.html:190
+msgid "Enter the object's data manually, then confirm."
+msgstr "Introduzca manualmente los datos del objeto y luego confirme."
+
+#: templates/base.html:191
+msgid "SIMBAD identified:"
+msgstr "Identificado por SIMBAD:"
+
+#: nova/helpers.py:1494
+msgid "Galaxy"
+msgstr "Galaxia"
+
+#: nova/helpers.py:1495 nova/helpers.py:1496
+msgid "Active galaxy"
+msgstr "Galaxia activa"
+
+#: nova/helpers.py:1497 nova/helpers.py:1498 nova/helpers.py:1499
+msgid "Seyfert galaxy"
+msgstr "Galaxia Seyfert"
+
+#: nova/helpers.py:1500
+msgid "Starburst galaxy"
+msgstr "Galaxia con brote estelar"
+
+#: nova/helpers.py:1501
+msgid "Radio galaxy"
+msgstr "Radiogalaxia"
+
+#: nova/helpers.py:1502
+msgid "Interacting galaxies"
+msgstr "Galaxias en interacción"
+
+#: nova/helpers.py:1503
+msgid "Pair of galaxies"
+msgstr "Par de galaxias"
+
+#: nova/helpers.py:1504
+msgid "Galaxy in a pair"
+msgstr "Galaxia en un par"
+
+#: nova/helpers.py:1505
+msgid "Galaxy in a group"
+msgstr "Galaxia en un grupo"
+
+#: nova/helpers.py:1506
+msgid "Galaxy in a cluster"
+msgstr "Galaxia en un cúmulo"
+
+#: nova/helpers.py:1507
+msgid "Brightest galaxy in a cluster"
+msgstr "Galaxia más brillante de un cúmulo"
+
+#: nova/helpers.py:1508
+msgid "Low surface brightness galaxy"
+msgstr "Galaxia de bajo brillo superficial"
+
+#: nova/helpers.py:1509
+msgid "Blue compact galaxy"
+msgstr "Galaxia compacta azul"
+
+#: nova/helpers.py:1510
+msgid "Emission-line galaxy"
+msgstr "Galaxia con líneas de emisión"
+
+#: nova/helpers.py:1511
+msgid "HII galaxy"
+msgstr "Galaxia HII"
+
+#: nova/helpers.py:1513
+msgid "Cluster of galaxies"
+msgstr "Cúmulo de galaxias"
+
+#: nova/helpers.py:1514
+msgid "Group of galaxies"
+msgstr "Grupo de galaxias"
+
+#: nova/helpers.py:1515
+msgid "Compact group of galaxies"
+msgstr "Grupo compacto de galaxias"
+
+#: nova/helpers.py:1517
+msgid "Planetary nebula"
+msgstr "Nebulosa planetaria"
+
+#: nova/helpers.py:1518
+msgid "HII region"
+msgstr "Región HII"
+
+#: nova/helpers.py:1519
+msgid "Nebula"
+msgstr "Nebulosa"
+
+#: nova/helpers.py:1520
+msgid "Reflection nebula"
+msgstr "Nebulosa de reflexión"
+
+#: nova/helpers.py:1521
+msgid "Dark nebula"
+msgstr "Nebulosa oscura"
+
+#: nova/helpers.py:1522
+msgid "Supernova remnant"
+msgstr "Remanente de supernova"
+
+#: nova/helpers.py:1524
+msgid "Open cluster"
+msgstr "Cúmulo abierto"
+
+#: nova/helpers.py:1525
+msgid "Globular cluster"
+msgstr "Cúmulo globular"
+
+#: nova/helpers.py:1526
+msgid "Star cluster"
+msgstr "Cúmulo estelar"
+
+#: nova/helpers.py:1528
+msgid "Star-forming region"
+msgstr "Región de formación estelar"
+
+#: nova/helpers.py:1529
+msgid "Molecular cloud"
+msgstr "Nube molecular"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Actualizar sugerencias"
 

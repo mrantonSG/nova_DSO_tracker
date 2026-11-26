@@ -298,3 +298,151 @@ def test_get_ra_dec_marks_simbad_unavailable(mock_app_context):
     assert result.get("SIMBADUnavailable") is True
     assert result["RA (hours)"] is None
     assert result["SIMBAD Names"] == []
+
+
+# --- get_ra_dec: "SIMBAD Main ID" / "SIMBAD Object Type" and the not-found flag ---
+# Synthetic values only (no real astronomical data).
+
+def _ra_dec_table(colnames, values):
+    table = MagicMock()
+    table.__len__.return_value = 1
+    table.colnames = colnames
+    table.__getitem__.side_effect = lambda col: values.get(col.lower(), ['Unknown'])
+    return table
+
+
+def test_get_ra_dec_returns_simbad_main_id_and_object_type(mock_app_context):
+    table = _ra_dec_table(['main_id', 'ra', 'dec', 'otype', 'ids'],
+                          {'main_id': ['TEST   1'], 'ra': [15.0], 'dec': [2.0],
+                           'otype': ['TST'], 'ids': ['TEST 1']})
+    with patch('modules.simbad_service.query_object', return_value=table):
+        result = get_ra_dec("TYPED 1")
+
+    assert result["SIMBAD Main ID"] == "TEST 1"        # whitespace runs collapsed
+    assert result["SIMBAD Object Type"] == "TST"
+    assert abs(result["RA (hours)"] - 1.0) < 1e-9
+    assert result["Object"] == "TYPED 1"               # still the typed text
+    assert result["Common Name"] == "TYPED 1"
+    assert result["Type"] == "N/A"                     # existing key unchanged
+    assert "SIMBADNotFound" not in result
+
+
+def test_get_ra_dec_main_id_and_type_none_when_missing_or_masked(mock_app_context):
+    table = _ra_dec_table(['MAIN_ID', 'ra', 'dec'],
+                          {'main_id': [np.ma.masked], 'ra': [15.0], 'dec': [2.0]})
+    with patch('modules.simbad_service.query_object', return_value=table):
+        result = get_ra_dec("TYPED 1")
+
+    assert result["SIMBAD Main ID"] is None
+    assert result["SIMBAD Object Type"] is None
+    assert result["RA (hours)"] is not None
+
+
+def test_get_ra_dec_flags_not_found_and_keeps_message(mock_app_context):
+    empty = MagicMock()
+    empty.__len__.return_value = 0
+    with patch('modules.simbad_service.query_object', return_value=empty):
+        result = get_ra_dec("TEST 404")
+
+    assert result["SIMBADNotFound"] is True
+    assert result["RA (hours)"] is None
+    assert result["Common Name"] == "Error: SIMBAD lookup failed (ValueError)"
+
+
+def test_get_ra_dec_other_failure_is_not_flagged_not_found(mock_app_context):
+    with patch('modules.simbad_service.query_object', side_effect=RuntimeError("boom")):
+        result = get_ra_dec("TEST 500")
+
+    assert "SIMBADNotFound" not in result
+    assert result["Common Name"] == "Error: SIMBAD lookup failed (RuntimeError)"
+
+
+# --- get_astronomical_data: optional simbad_name is used for the SIMBAD lookups only ---
+
+def _record_fetcher_calls(monkeypatch):
+    calls = {}
+
+    def recorder(key, value=None):
+        def fake(name, *args, **kwargs):
+            calls.setdefault(key, []).append(name)
+            return value
+        return fake
+
+    monkeypatch.setattr(ndf, 'get_object_type_from_simbad', recorder('simbad_type'))
+    monkeypatch.setattr(ndf, 'get_magnitude_from_simbad', recorder('simbad_mag'))
+    monkeypatch.setattr(ndf, 'get_angular_size_from_simbad', recorder('simbad_size'))
+    monkeypatch.setattr(ndf, 'get_magnitude_from_vizier', recorder('vizier_mag'))
+    monkeypatch.setattr(ndf, 'get_magnitude_from_hyperleda', recorder('leda_mag'))
+    monkeypatch.setattr(ndf, 'get_angular_size_from_vizier', recorder('vizier_size'))
+    monkeypatch.setattr(ndf, 'get_angular_size_from_hyperleda', recorder('leda_size'))
+    monkeypatch.setattr(ndf, 'get_stellarium_data', recorder('stellarium'))
+    monkeypatch.setattr(ndf.simbad_service, 'is_available_cached', lambda: True)
+    return calls
+
+
+def test_get_astronomical_data_uses_simbad_name_for_simbad_lookups_only(monkeypatch):
+    calls = _record_fetcher_calls(monkeypatch)
+
+    ndf.get_astronomical_data("TYPED 1", simbad_name="TEST 1")
+
+    for key in ('simbad_type', 'simbad_mag', 'simbad_size'):
+        assert calls[key] == ["TEST 1"], key
+    for key in ('vizier_mag', 'leda_mag', 'vizier_size', 'leda_size', 'stellarium'):
+        assert calls[key] == ["TYPED 1"], key
+
+
+def test_get_astronomical_data_without_simbad_name_uses_typed_text(monkeypatch):
+    calls = _record_fetcher_calls(monkeypatch)
+
+    ndf.get_astronomical_data("TYPED 1")
+
+    for key, names in calls.items():
+        assert names == ["TYPED 1"], key
+    assert set(calls) == {'simbad_type', 'simbad_mag', 'simbad_size', 'vizier_mag',
+                          'leda_mag', 'vizier_size', 'leda_size', 'stellarium'}
+
+
+# --- Readable SIMBAD identity: full constellation name and object type label ---
+
+def test_get_ra_dec_returns_full_constellation_name(mock_app_context):
+    table = _ra_dec_table(['main_id', 'ra', 'dec', 'otype', 'ids'],
+                          {'main_id': ['TEST 1'], 'ra': [15.0], 'dec': [2.0],
+                           'otype': ['TST'], 'ids': ['TEST 1']})
+    fake_constellation = lambda coords, short_name=False: "Tst" if short_name else "Testname"
+    with patch('modules.simbad_service.query_object', return_value=table), \
+         patch('nova.helpers.get_constellation', side_effect=fake_constellation):
+        result = get_ra_dec("TYPED 1")
+
+    assert result["Constellation Name"] == "Testname"
+    assert result["Constellation"] == "Tst"             # form value stays the abbreviation
+    assert result["SIMBAD Object Type"] == "TST"        # raw code kept
+
+
+def test_get_ra_dec_constellation_name_none_when_lookup_fails(mock_app_context):
+    table = _ra_dec_table(['main_id', 'ra', 'dec', 'otype', 'ids'],
+                          {'main_id': ['TEST 1'], 'ra': [15.0], 'dec': [2.0],
+                           'otype': ['TST'], 'ids': ['TEST 1']})
+    with patch('modules.simbad_service.query_object', return_value=table), \
+         patch('nova.helpers.get_constellation', side_effect=RuntimeError("synthetic")):
+        result = get_ra_dec("TYPED 1")
+
+    assert result["Constellation Name"] is None
+    assert result["Constellation"] == "N/A"
+    assert result["RA (hours)"] is not None
+
+
+def test_simbad_object_type_label_known_code_is_translated():
+    from flask_babel import force_locale
+    from nova.helpers import simbad_object_type_label
+    with app.test_request_context():
+        assert simbad_object_type_label("G") == "Galaxy"
+        with force_locale("de"):
+            assert simbad_object_type_label("G") == "Galaxie"
+
+
+def test_simbad_object_type_label_unknown_code_falls_back():
+    from nova.helpers import simbad_object_type_label
+    with app.test_request_context():
+        assert simbad_object_type_label("TST") == "TST"
+        assert simbad_object_type_label(None) is None
+        assert simbad_object_type_label("") is None

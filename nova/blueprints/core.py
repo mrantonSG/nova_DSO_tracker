@@ -68,6 +68,7 @@ from nova.helpers import (
     get_user_log_string,
     load_full_astro_context,
     normalize_object_name,
+    simbad_object_type_label,
     bust_astro_context_cache,
     bust_nightly_curves_cache,
     invalidate_object_caches,
@@ -1288,10 +1289,16 @@ def search_object():
         simbad_name = data.get("SIMBAD Name")
         if simbad_name:
             data["Common Name"] = simbad_name
+        if "SIMBAD Object Type" in data:
+            # Readable, translated type next to the raw code ("G" -> "Galaxy").
+            data["SIMBAD Object Type Label"] = simbad_object_type_label(data["SIMBAD Object Type"])
         return jsonify({"status": "success", "data": data})
     else:
         # Return an error message from the lookup.
-        return jsonify({"status": "error", "message": data.get("Common Name", _("Object not found."))}), 404
+        body = {"status": "error", "message": data.get("Common Name", _("Object not found."))}
+        if data.get("SIMBADNotFound"):
+            body["code"] = "not_found"
+        return jsonify(body), 404
 
 
 @core_bp.route('/fetch_object_details', methods=['POST'])
@@ -1300,14 +1307,24 @@ def fetch_object_details():
     """
     Fetch exactly Type, Magnitude, Size, SB for one object
     using nova_data_fetcher.
+
+    Optional "simbad_id" (SIMBAD's main ID from /search_object): when sent,
+    the SIMBAD lookups use it, so the details describe the same object as
+    the position. Without it, behaviour is unchanged.
     """
     req = request.get_json()
     object_name = req.get("object")
     if not object_name:
         return jsonify({"status": "error", "message": _("No object specified.")}), 400
 
+    simbad_id = req.get("simbad_id")
+    simbad_id = simbad_id.strip() if isinstance(simbad_id, str) else ""
+
     try:
-        fetched = nova_data_fetcher.get_astronomical_data(object_name)
+        if simbad_id:
+            fetched = nova_data_fetcher.get_astronomical_data(object_name, simbad_name=simbad_id)
+        else:
+            fetched = nova_data_fetcher.get_astronomical_data(object_name)
 
         record_event('simbad_lookup')
         # --- FIX: Convert NumPy types to native Python types before sending to browser ---

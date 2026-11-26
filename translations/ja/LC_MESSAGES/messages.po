@@ -8380,6 +8380,151 @@ msgstr "インターネットに接続されていません — オフライン�
 msgid "Internet connection is back — Offline view switched off."
 msgstr "インターネット接続が復旧しました — オフラインビューをオフにしました。"
 
+#: templates/base.html:185
+#, python-format
+msgid "Searching SIMBAD for %(id)s…"
+msgstr "SIMBAD で %(id)s を検索中…"
+
+#: templates/base.html:186
+msgid "Loading details…"
+msgstr "詳細を読み込み中…"
+
+#: templates/base.html:187
+msgid "Not found in SIMBAD"
+msgstr "SIMBAD に見つかりません"
+
+#: templates/base.html:188
+msgid "SIMBAD is not reachable"
+msgstr "SIMBAD に接続できません"
+
+#: templates/base.html:189
+msgid "Details unavailable — you can fill them in manually."
+msgstr "詳細を取得できません — 手動で入力できます。"
+
+#: templates/base.html:190
+msgid "Enter the object's data manually, then confirm."
+msgstr "オブジェクトのデータを手動で入力してから、確認してください。"
+
+#: templates/base.html:191
+msgid "SIMBAD identified:"
+msgstr "SIMBAD の識別結果："
+
+#: nova/helpers.py:1494
+msgid "Galaxy"
+msgstr "銀河"
+
+#: nova/helpers.py:1495 nova/helpers.py:1496
+msgid "Active galaxy"
+msgstr "活動銀河"
+
+#: nova/helpers.py:1497 nova/helpers.py:1498 nova/helpers.py:1499
+msgid "Seyfert galaxy"
+msgstr "セイファート銀河"
+
+#: nova/helpers.py:1500
+msgid "Starburst galaxy"
+msgstr "スターバースト銀河"
+
+#: nova/helpers.py:1501
+msgid "Radio galaxy"
+msgstr "電波銀河"
+
+#: nova/helpers.py:1502
+msgid "Interacting galaxies"
+msgstr "相互作用銀河"
+
+#: nova/helpers.py:1503
+msgid "Pair of galaxies"
+msgstr "銀河のペア"
+
+#: nova/helpers.py:1504
+msgid "Galaxy in a pair"
+msgstr "ペア銀河の一員"
+
+#: nova/helpers.py:1505
+msgid "Galaxy in a group"
+msgstr "銀河群の一員"
+
+#: nova/helpers.py:1506
+msgid "Galaxy in a cluster"
+msgstr "銀河団の一員"
+
+#: nova/helpers.py:1507
+msgid "Brightest galaxy in a cluster"
+msgstr "銀河団の最も明るい銀河"
+
+#: nova/helpers.py:1508
+msgid "Low surface brightness galaxy"
+msgstr "低表面輝度銀河"
+
+#: nova/helpers.py:1509
+msgid "Blue compact galaxy"
+msgstr "青色コンパクト銀河"
+
+#: nova/helpers.py:1510
+msgid "Emission-line galaxy"
+msgstr "輝線銀河"
+
+#: nova/helpers.py:1511
+msgid "HII galaxy"
+msgstr "HII 銀河"
+
+#: nova/helpers.py:1513
+msgid "Cluster of galaxies"
+msgstr "銀河団"
+
+#: nova/helpers.py:1514
+msgid "Group of galaxies"
+msgstr "銀河群"
+
+#: nova/helpers.py:1515
+msgid "Compact group of galaxies"
+msgstr "コンパクト銀河群"
+
+#: nova/helpers.py:1517
+msgid "Planetary nebula"
+msgstr "惑星状星雲"
+
+#: nova/helpers.py:1518
+msgid "HII region"
+msgstr "HII 領域"
+
+#: nova/helpers.py:1519
+msgid "Nebula"
+msgstr "星雲"
+
+#: nova/helpers.py:1520
+msgid "Reflection nebula"
+msgstr "反射星雲"
+
+#: nova/helpers.py:1521
+msgid "Dark nebula"
+msgstr "暗黒星雲"
+
+#: nova/helpers.py:1522
+msgid "Supernova remnant"
+msgstr "超新星残骸"
+
+#: nova/helpers.py:1524
+msgid "Open cluster"
+msgstr "散開星団"
+
+#: nova/helpers.py:1525
+msgid "Globular cluster"
+msgstr "球状星団"
+
+#: nova/helpers.py:1526
+msgid "Star cluster"
+msgstr "星団"
+
+#: nova/helpers.py:1528
+msgid "Star-forming region"
+msgstr "星形成領域"
+
+#: nova/helpers.py:1529
+msgid "Molecular cloud"
+msgstr "分子雲"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "更新提案"
 

@@ -26,24 +26,35 @@
       margin-bottom: 10px;
       align-items: center;
     }
+    /* Search button right of the Object ID input, as tall as the input. The gap
+       stands in for the inline whitespace so the input keeps its position. */
+    .object-add-container .row > div:has(> #submit_new_object) {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+    }
+    .object-add-container #submit_new_object {
+        align-self: stretch;
+    }
     /* Clickable SIMBAD name suggestions under the Common Name input (#new_name) */
     .name-suggestions[hidden] {
         display: none;
     }
-    .object-add-container .row > div:has(> .name-suggestions) {
-        position: relative;
+    /* The suggestions sit in normal flow under the input and push the content below
+       down; keep Object ID top-aligned while the Name block grows taller. */
+    .object-add-container .row:has(> div > .name-suggestions) {
+        align-items: flex-start;
     }
     .name-suggestions {
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
         gap: var(--space-1);
-        position: absolute;
-        top: 100%;
-        left: calc(70px + 2 * var(--space-1));
-        margin: 5px 0 0 0;
-        width: max-content;
+        /* line up with the input: label width (70px) + its margin + the inline gap */
+        margin: 5px 0 0 calc(70px + 2 * var(--space-1));
         max-width: 560px;
+        /* wrap within the Name block instead of widening it to one long line */
+        contain: inline-size;
     }
     .name-suggestion {
         appearance: none;
@@ -67,6 +78,86 @@
     }
     [data-theme="dark"] .name-suggestion {
         color: var(--primary-color);
+    }
+    /* Add-object search status box (#add_object_status), under the Object ID / Name row.
+       Status colors (info / error) as in the toast; spinner reuses .nova-toast-spinner. */
+    .add-object-status {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        max-width: 560px;
+        margin: 0 0 10px;
+        padding: 10px 12px;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-color, #e5e2dc);
+        border-radius: 6px;
+        font-family: 'DM Sans', system-ui, sans-serif;
+        text-align: left;
+    }
+    .add-object-status[hidden] {
+        display: none;
+    }
+    .add-object-status-icon {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--primary-bg);
+        color: #2d7d95;
+    }
+    .add-object-status--error .add-object-status-icon {
+        background: rgba(180,60,60,0.08);
+        color: #a04040;
+    }
+    .add-object-status-body {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding-top: 5px;
+        font-size: 13px;
+        line-height: 1.35;
+        color: var(--text-primary);
+        overflow-wrap: anywhere;
+    }
+    .add-object-status-main {
+        font-weight: 600;
+    }
+    .add-object-status-id {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 600;
+    }
+    /* "SIMBAD identified:" — design-system micro-label in front of the result */
+    .add-object-status-label {
+        margin-right: 6px;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: var(--text-muted);
+    }
+    .add-object-status-sep {
+        padding: 0 6px;
+        font-weight: 400;
+        color: var(--text-muted);
+    }
+    .add-object-status-note {
+        margin-top: 3px;
+        font-size: 12px;
+        color: var(--text-secondary);
+    }
+    [data-theme="dark"] .add-object-status-label {
+        color: var(--text-secondary);
+    }
+    [data-theme="dark"] .add-object-status-icon {
+        background: rgba(142,200,218,0.12);
+        color: #8ec8da;
+    }
+    [data-theme="dark"] .add-object-status--error .add-object-status-icon {
+        background: rgba(200,80,80,0.14);
+        color: #d06060;
     }
     .add-object-details-indent {
       margin-left: 0px;

@@ -182,6 +182,13 @@
       found_in_simbad:                {{ _('Found: %(name)s. Details loaded from SIMBAD\\.', name='{name}') | tojson }},
       simbad_error:                   {{ _('SIMBAD lookup failed.') | tojson }},
       simbad_unavailable:             {{ _('SIMBAD is currently unavailable. Please try again later.') | tojson }},
+      searching_simbad_for:           {{ _('Searching SIMBAD for %(id)s…', id='{id}') | tojson }},
+      loading_details:                {{ _('Loading details…') | tojson }},
+      not_found_in_simbad:            {{ _('Not found in SIMBAD') | tojson }},
+      simbad_not_reachable:           {{ _('SIMBAD is not reachable') | tojson }},
+      details_unavailable_manual:     {{ _('Details unavailable — you can fill them in manually.') | tojson }},
+      add_object_manually_hint:       {{ _("Enter the object's data manually, then confirm.") | tojson }},
+      simbad_identified:              {{ _('SIMBAD identified:') | tojson }},
       selected:                       {{ _('selected') | tojson }},
       no_imaging_opps_short:          {{ _('No imaging opportunities found.') | tojson }},
 
