@@ -7,7 +7,8 @@ search, which keeps nova_data_fetcher.get_astronomical_data and its fallbacks.
 Rules:
 - Only empty fields are filled; existing values are never overwritten.
 - A missing constellation is computed locally from the stored RA/Dec. If it
-  was the only gap, SIMBAD is not asked.
+  was the only gap, SIMBAD is not asked; if computing it then fails,
+  fill_missing_details raises and the routes count the object as an error.
 - A missing SB alone is computed from the stored magnitude and size, without
   asking SIMBAD.
 - Newly written magnitude, size and SB are rounded to 2 decimals (strings).
@@ -99,7 +100,8 @@ def fill_missing_details(obj):
 
     Returns {status, changes, main_id, distance_arcmin, tolerance_arcmin,
     simbad_queried}. ``changes`` maps field name -> new value for every field
-    that was set on obj. Never commits.
+    that was set on obj. Never commits. Raises only when the constellation
+    was the only gap and could not be computed.
     """
     missing = {f for f in ("type", "magnitude", "size", "sb", "constellation")
                if is_missing(getattr(obj, f))}
@@ -112,16 +114,21 @@ def fill_missing_details(obj):
 
     changes = {}
     if "constellation" in missing:
+        missing.discard("constellation")
         try:
             changes["constellation"] = get_constellation(stored, short_name=True)
         except Exception as exc:
+            if not missing:
+                # The only gap failed: an error, not "no_position" (the position
+                # is there). The routes count it under "errors".
+                raise
             print(f"[MASS LOOKUP] Constellation failed for {obj.object_name}: {exc}")
-        missing.discard("constellation")
 
     if not missing:
+        # Reached only with the constellation computed (a failure raised above).
         for field, value in changes.items():
             setattr(obj, field, value)
-        return _result("filled" if changes else "no_position", changes)
+        return _result("filled", changes)
 
     if missing == {"sb"}:
         # SB alone is computed from the stored magnitude and size; no SIMBAD call.

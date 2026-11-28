@@ -339,7 +339,8 @@
       }
       if (params) {
         Object.entries(params).forEach(([k, v]) => {
-          str = str.replace(new RegExp('\\{' + k + '\\}', 'g'), v);
+          // A function, so "$&", "$'" etc. in v are inserted literally
+          str = str.replace(new RegExp('\\{' + k + '\\}', 'g'), () => v);
         });
       }
       return str;

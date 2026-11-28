@@ -319,12 +319,12 @@ def repair_config_yaml(path):
               f"the edited text did not parse back to the expected data")
         return []
 
-    def _write(tmp):
+    def _write_repaired_yaml(tmp):
         with open(tmp, "w", encoding="utf-8", newline="") as out:
             out.write(new_text)
         shutil.copymode(path, tmp)
 
-    write_file_atomic(path, _write)
+    write_file_atomic(path, _write_repaired_yaml)
     return repaired
 
 

@@ -323,6 +323,9 @@ def test_every_file_write_is_atomic_or_outside_uploads_and_logs():
         # write_file_atomic, so its raw open() lands on the temp file that
         # write_file_atomic fsyncs and os.replace's.
         "_write_bytes",
+        # Startup YAML repair (data_repairs.repair_config_yaml): the writer body
+        # passed to write_file_atomic; its open()/copymode hit only the temp file.
+        "_write_repaired_yaml",
     }
     NON_UPLOAD_LOG = {
         # Writes files that never live under uploads/ or logs/, so a hard-link

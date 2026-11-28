@@ -227,6 +227,38 @@ def test_constellation_only_makes_no_simbad_call(fake_simbad):
     assert fake_simbad.calls == []
 
 
+@pytest.fixture
+def constellation_fails(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("constellation boundaries unavailable (test)")
+    monkeypatch.setattr(mass_lookup, "get_constellation", boom)
+
+
+def test_constellation_only_failure_raises(fake_simbad, constellation_fails):
+    # The position is stored, so this is an error, not "no_position".
+    obj = make_obj("NGC 5985", *simbad_position("NGC 5985"),
+                   type="SBbc", magnitude="11.0", size="5.5", sb="13.4")
+
+    with pytest.raises(RuntimeError):
+        mass_lookup.fill_missing_details(obj)
+
+    assert obj.constellation is None
+    assert fake_simbad.calls == []
+
+
+def test_constellation_failure_with_other_gaps_still_asks_simbad(fake_simbad,
+                                                                 constellation_fails):
+    obj = make_obj("NGC 5985", *simbad_position("NGC 5985"))
+
+    result = mass_lookup.fill_missing_details(obj)
+
+    assert result["status"] == "filled"
+    assert "constellation" not in result["changes"]
+    assert obj.constellation is None
+    assert obj.size == two_dp(simbad_size("NGC 5985"))
+    assert fake_simbad.calls == ["NGC 5985"]
+
+
 def test_nothing_missing_makes_no_simbad_call(fake_simbad):
     obj = make_obj("M 31", 0.7, 41.0, type="G", magnitude="3", size="1", sb="1",
                    constellation="And")
@@ -584,3 +616,37 @@ def test_config_page_carries_the_summary_strings(client):
     assert "window.novaI18n.fetch_sum_filled = \"Filled: {count}\"" in html
     assert "window.novaI18n.fetch_mismatch_row = " in html
     assert "{distance}" in html and "{tolerance}" in html
+
+
+def _constellation_only_gap():
+    ngc_ra, ngc_dec = simbad_position("NGC 5985")
+    return ("NGC 5985", ngc_ra, ngc_dec,
+            {"type": "SBbc", "magnitude": "11.0", "size": "5.5", "sb": "13.4"})
+
+
+def test_bulk_route_counts_constellation_failure_as_error(client, db_session, fake_simbad,
+                                                         no_sleep, constellation_fails):
+    _reset_objects(db_session, _constellation_only_gap())
+
+    data = client.post("/api/bulk_fetch_details", json={"object_ids": ["NGC 5985"]}).get_json()
+
+    assert data["status"] == "success"
+    assert data["errors"] == 1
+    assert data["summary"]["errors"] == 1
+    assert data["summary"]["no_position"] == 0
+    assert data["updated"] == 0
+    assert _stored(db_session, "NGC 5985").constellation is None
+    assert fake_simbad.calls == []
+
+
+def test_stream_counts_constellation_failure_as_error(client, stream_db, fake_simbad,
+                                                      no_sleep, constellation_fails):
+    _reset_objects(stream_db, _constellation_only_gap())
+
+    final = _sse_events(client.get("/stream_fetch_details"))[-1]
+
+    assert final["done"] is True
+    assert final["summary"]["errors"] == 1
+    assert final["summary"]["no_position"] == 0
+    assert final["modified"] == 0
+    assert fake_simbad.calls == []
