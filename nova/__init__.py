@@ -4387,6 +4387,26 @@ def _backfill_integration_on_startup():
               f"{result.get('scanned', 0)} NULL session(s)")
 
 
+def _repair_catalog_entries_on_startup():
+    """Fix the shipped ABELL 21 / NGC 5985 entries (nova/data_repairs.py) on every
+    start. Idempotent: repaired rows no longer match. Never raises; runs on a
+    private session like the integration backfill."""
+    try:
+        from nova.data_repairs import run_startup_repairs
+        db = SessionLocal.session_factory()
+    except Exception:
+        print("[STARTUP] ERROR: catalog data repair could not start:")
+        traceback.print_exc()
+        return
+    try:
+        run_startup_repairs(db)
+    except Exception:
+        print("[STARTUP] ERROR: catalog data repair failed:")
+        traceback.print_exc()
+    finally:
+        db.close()
+
+
 def _retire_offline_saves_once_per_process():
     """Drop the retired per-object save manifests, once per install.
 
@@ -4468,7 +4488,8 @@ def _check_offline_sky_dir():
 
 
 def _run_backfill_once_per_process():
-    """Run the startup backfill in exactly one process per install.
+    """Run the startup data repairs in exactly one process per install: the
+    integration-minutes backfill, then the ABELL 21 / NGC 5985 catalog repair.
 
     Independent of the background-worker election (should_start_threads): the
     backfill is a data repair, not a weather/heatmap/telemetry task, so it must
@@ -4486,6 +4507,7 @@ def _run_backfill_once_per_process():
         return  # another process is the runner
     try:
         _backfill_integration_on_startup()
+        _repair_catalog_entries_on_startup()
     finally:
         release_file_lock(fh)
 
@@ -4515,7 +4537,7 @@ if os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
         else:
             print("[STARTUP] Startup flag file found. Skipping init tasks.")
 
-    # --- DATA REPAIR: integration-minutes backfill ---
+    # --- DATA REPAIR: integration-minutes backfill + ABELL 21 / NGC 5985 fix ---
     # A data repair, not a background task: run it on every start, once per
     # install (dedicated lock), even where the weather/heatmap/telemetry workers
     # are disabled. Never raises, so it cannot block or crash startup.
