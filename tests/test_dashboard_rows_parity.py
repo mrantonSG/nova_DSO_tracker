@@ -473,11 +473,13 @@ def test_nova_dashboard_rows_agree_with_the_batch(client, db_session, tmp_path, 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_exact_instant_moves_only_the_live_position(client, db_session, tmp_path, monkeypatch):
-    """instant 'exact' changes Altitude/Azimuth Current and Trend and nothing else;
-    on a grid sample it is the snapped row exactly."""
+    """instant 'exact' changes Altitude/Azimuth Current, Trend and the two flags read
+    from the current position (is_obstructed_now, below_skyglow_floor) and nothing
+    else; on a grid sample it is the snapped row exactly."""
     seeded = _seed(db_session, tmp_path, monkeypatch)
     monkeypatch.setattr(batch_module, "datetime", _FrozenDatetime)
-    live_fields = {"Altitude Current", "Azimuth Current", "Trend"}
+    live_fields = {"Altitude Current", "Azimuth Current", "Trend",
+                   "is_obstructed_now", "below_skyglow_floor"}
 
     cases = []
     for loc in seeded:

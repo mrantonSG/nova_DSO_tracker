@@ -35,8 +35,9 @@
  *     sample of the noon-to-noon grid (sampling_interval) nearest the instant, the
  *     earlier one on a tie; Trend compares it with the next sample ('–' at the last
  *     one, or when they differ by 0.01 deg or less). With instant 'exact' they are
- *     those of the instant itself and of the instant one interval later. Nothing
- *     else depends on the mode.
+ *     those of the instant itself and of the instant one interval later. The two
+ *     flags read from the current position, is_obstructed_now and
+ *     below_skyglow_floor, follow it; nothing else depends on the mode.
  *   - 11 PM is 23:00 local on the observing night, localized strictly (pytz
  *     is_dst=None): when 23:00 does not exist or exists twice the endpoint fails
  *     for the whole table, so this throws. Its obstruction test uses the unrounded
