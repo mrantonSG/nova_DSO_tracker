@@ -1,0 +1,45 @@
+{
+  "host": "simbad.cfa.harvard.edu",
+  "object_name": "NGC 6188",
+  "fields": [
+    "main_id",
+    "ra",
+    "dec",
+    "otype",
+    "morph_type",
+    "dimensions",
+    "V"
+  ],
+  "url": "https://simbad.cfa.harvard.edu/simbad/sim-tap/sync",
+  "status": 200,
+  "content_type": "application/x-votable+xml;charset=UTF-8",
+  "request_data": {
+    "REQUEST": "doQuery",
+    "LANG": "ADQL",
+    "MAXREC": 2000000,
+    "QUERY": "SELECT TOP 1 basic.\"main_id\", basic.\"ra\", basic.\"dec\", basic.\"coo_err_maj\", basic.\"coo_err_min\", basic.\"coo_err_angle\", basic.\"coo_wavelength\", basic.\"coo_bibcode\", allfluxes.\"V\", basic.\"morph_type\", basic.\"otype\", basic.\"galdim_minaxis_prec\", basic.\"galdim_angle\", basic.\"galdim_majaxis_prec\", basic.\"galdim_minaxis\", basic.\"galdim_majaxis\", basic.\"galdim_bibcode\", basic.\"galdim_qual\", basic.\"galdim_wavelength\", ident.\"id\" AS \"matched_id\" FROM basic JOIN allfluxes ON basic.\"oid\" = allfluxes.\"oidref\" JOIN ident ON basic.\"oid\" = ident.\"oidref\" WHERE id = 'NGC 6188'"
+  },
+  "rows": 0,
+  "colnames": [
+    "main_id",
+    "ra",
+    "dec",
+    "coo_err_maj",
+    "coo_err_min",
+    "coo_err_angle",
+    "coo_wavelength",
+    "coo_bibcode",
+    "V",
+    "morph_type",
+    "otype",
+    "galdim_minaxis_prec",
+    "galdim_angle",
+    "galdim_majaxis_prec",
+    "galdim_minaxis",
+    "galdim_majaxis",
+    "galdim_bibcode",
+    "galdim_qual",
+    "galdim_wavelength",
+    "matched_id"
+  ]
+}
