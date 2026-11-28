@@ -774,11 +774,27 @@
 
   <div id="fetch-progress-modal">
       <div id="fetch-progress-content">
-          <h3 style="margin-top:0; color:var(--text-primary);">{{ _('Fetching Details...') }}</h3>
+          <h3 id="fetch-progress-title" style="margin-top:0; color:var(--text-primary);">{{ _('Fetching Details...') }}</h3>
           <div class="progress-track">
               <div id="fetch-progress-bar" class="progress-fill"></div>
           </div>
           <p id="fetch-progress-text" style="color:var(--text-tertiary); font-size: 0.9em; margin-bottom:0;">{{ _('Please wait, communicating with SIMBAD...') }}</p>
+          {# Filled in by config_form.js when the lookup is done; Close reloads. #}
+          <div id="fetch-progress-results" class="fetch-results" hidden>
+              <ul id="fetch-results-summary" class="fetch-results-summary"></ul>
+              <p id="fetch-results-stopped" class="fetch-results-warning" hidden></p>
+              <div id="fetch-results-mismatch-block" hidden>
+                  <h4 id="fetch-results-mismatch-heading" class="fetch-results-heading fetch-results-warning"></h4>
+                  <ul id="fetch-results-mismatches" class="fetch-results-list"></ul>
+              </div>
+              <div id="fetch-results-notfound-block" hidden>
+                  <h4 id="fetch-results-notfound-heading" class="fetch-results-heading"></h4>
+                  <ul id="fetch-results-notfound" class="fetch-results-list"></ul>
+              </div>
+              <div class="fetch-results-actions">
+                  <button type="button" id="fetch-results-close" class="inline-button">{{ _('Close') }}</button>
+              </div>
+          </div>
       </div>
   </div>
   <br>
@@ -807,6 +823,22 @@
     // Rig delete confirm text, read in config_form.js via window.t()
     window.novaI18n.rig_delete_confirm = {{ _("Are you sure you want to delete the rig '{name}'?") | tojson }};
     window.novaI18n.rig_delete_confirm_framings = {{ _("Are you sure you want to delete the rig '{name}'? This will also delete {framings} saved framing(s) that use it.") | tojson }};
+
+    // Fetch details summary: progress window (config_form.js) and the bulk
+    // "Fetch Details" message (objects_section.js), via window.t()
+    window.novaI18n.fetch_done = {{ _('Done') | tojson }};
+    window.novaI18n.fetch_sum_filled = {{ _('Filled: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_sum_nothing_missing = {{ _('Already complete: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_sum_no_new_data = {{ _('Matched, but SIMBAD had nothing to add: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_sum_mismatch = {{ _('Position mismatch, nothing saved: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_sum_not_found = {{ _('Not found in SIMBAD: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_sum_no_position = {{ _('No stored position: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_sum_not_checked = {{ _('Not checked: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_sum_errors = {{ _('Failed: %(count)s', count='{count}') | tojson }};
+    window.novaI18n.fetch_simbad_stopped = {{ _('SIMBAD is not reachable, so the lookup stopped. Everything filled until then was saved.') | tojson }};
+    window.novaI18n.fetch_mismatch_heading = {{ _("Position mismatch: SIMBAD's object is somewhere else. Nothing was saved for:") | tojson }};
+    window.novaI18n.fetch_mismatch_row = {{ _('%(id)s → SIMBAD: %(main_id)s, %(distance)s′ away (tolerance %(tolerance)s′)', id='{id}', main_id='{main_id}', distance='{distance}', tolerance='{tolerance}') | tojson }};
+    window.novaI18n.fetch_mismatch_row_no_position = {{ _('%(id)s → SIMBAD: %(main_id)s, without a position', id='{id}', main_id='{main_id}') | tojson }};
 
     // Offline sky storage block (config_form.js). The same msgids the template
     // renders, so the sentence the page shows and the one JS rewrites are one

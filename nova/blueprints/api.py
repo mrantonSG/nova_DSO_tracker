@@ -106,6 +106,7 @@ from modules.astro_calculations import (
     get_common_time_arrays,
 )
 import modules.nova_data_fetcher as nova_data_fetcher
+from nova import mass_lookup
 import markdown
 from markupsafe import escape
 
@@ -2062,7 +2063,12 @@ def get_session_log_analysis(session_id):
 @api_bp.route('/api/bulk_fetch_details', methods=['POST'])
 @login_required
 def bulk_fetch_details():
-    """Fetch missing details (type, magnitude, size, SB, constellation) for selected objects."""
+    """Fill missing details (type, magnitude, size, SB, constellation) for selected objects.
+
+    Same rules as the "Fetch details" progress window (nova.mass_lookup): only
+    empty fields, from SIMBAD, after a position check. "updated" counts the
+    objects that actually changed.
+    """
     data = request.get_json()
     object_ids = data.get('object_ids', [])
 
@@ -2083,46 +2089,44 @@ def bulk_fetch_details():
             return jsonify({"status": "error", "message": "No valid objects found"}), 400
 
         updated_count = 0
-        error_count = 0
-        refetch_triggers = [None, "", "N/A", "Not Found", "Fetch Error"]
+        summary = mass_lookup.new_summary()
+        mismatches = []
+        not_found = []
+        simbad_unavailable = False
 
-        for obj in objects_to_check:
-            needs_update = (
-                obj.type in refetch_triggers or
-                obj.magnitude in refetch_triggers or
-                obj.size in refetch_triggers or
-                obj.sb in refetch_triggers or
-                obj.constellation in refetch_triggers
-            )
-            if needs_update:
-                try:
-                    # Auto-calculate Constellation if missing
-                    if obj.constellation in refetch_triggers and obj.ra_hours is not None and obj.dec_deg is not None:
-                        coords = SkyCoord(ra=obj.ra_hours*u.hourangle, dec=obj.dec_deg*u.deg)
-                        obj.constellation = get_constellation(coords, short_name=True)
-
-                    # Fetch other details from external API
-                    fetched_data = nova_data_fetcher.get_astronomical_data(obj.object_name)
-                    if fetched_data.get("object_type"): obj.type = fetched_data["object_type"]
-                    if fetched_data.get("magnitude"): obj.magnitude = str(fetched_data["magnitude"])
-                    if fetched_data.get("size_arcmin"): obj.size = str(fetched_data["size_arcmin"])
-                    if fetched_data.get("surface_brightness"): obj.sb = str(fetched_data["surface_brightness"])
-                    updated_count += 1
-                    time.sleep(0.5)  # Be kind to external APIs
-                except Exception as e:
-                    print(f"Failed to fetch details for {obj.object_name}: {e}")
-                    error_count += 1
+        for i, obj in enumerate(objects_to_check):
+            try:
+                result = mass_lookup.fill_missing_details(obj)
+            except Exception as e:
+                print(f"Failed to fetch details for {obj.object_name}: {e}")
+                summary["errors"] += 1
+                continue
+            mass_lookup.record(result, obj, summary, mismatches, not_found)
+            if result["changes"]:
+                updated_count += 1
+            if result["status"] == "simbad_unavailable":
+                # Stop asking SIMBAD; what was filled so far is saved below.
+                simbad_unavailable = True
+                summary["not_checked"] = len(objects_to_check) - i - 1
+                break
+            if result["simbad_queried"]:
+                time.sleep(0.5)  # Be kind to SIMBAD
 
         db.commit()
         invalidate_object_caches(user_id, g.db_user.username, [], curves=False, outlook=False)
 
+        error_count = summary["errors"]
         msg = f"Updated details for {updated_count} object(s)."
         if error_count > 0:
             msg += f" ({error_count} failed)"
-        if updated_count == 0 and error_count == 0:
+        if summary["nothing_missing"] == len(objects_to_check):
             msg = "No missing data found - all selected objects already have complete details."
 
-        return jsonify({"status": "success", "message": msg, "updated": updated_count, "errors": error_count})
+        return jsonify({
+            "status": "success", "message": msg, "updated": updated_count, "errors": error_count,
+            "summary": summary, "mismatches": mismatches, "not_found": not_found,
+            "simbad_unavailable": simbad_unavailable,
+        })
 
     except Exception as e:
         db.rollback()

@@ -622,6 +622,24 @@
         });
     }
 
+    // Summary, mismatch list and not-found list, translated via the shared
+    // formatter in config_form.js; falls back to the server's message.
+    function bulkFetchDetailsMessage(data) {
+        if (typeof window.novaFetchDetailsReport !== 'function' || !data.summary) {
+            return data.message;
+        }
+        const report = window.novaFetchDetailsReport(data);
+        const parts = [report.summary.join('\n')];
+        if (report.stopped) parts.push(window.t('fetch_simbad_stopped'));
+        if (report.mismatches.length) {
+            parts.push(window.t('fetch_mismatch_heading') + '\n' + report.mismatches.join('\n'));
+        }
+        if (report.notFound.length) {
+            parts.push(window.t('not_found_in_simbad') + '\n' + report.notFound.join('\n'));
+        }
+        return parts.filter(Boolean).join('\n\n');
+    }
+
     async function executeBulkFetchDetails() {
         const selectedCheckboxes = document.querySelectorAll('.bulk-select-checkbox:checked');
         const objectIds = Array.from(selectedCheckboxes).map(cb => cb.dataset.objectId);
@@ -651,7 +669,7 @@
         .then(response => response.json())
         .then(async data => {
             if (data.status === 'success') {
-                await novaAlert(data.message);
+                await novaAlert(bulkFetchDetailsMessage(data));
                 window.location.reload();
             } else {
                 if (countDisplay) {

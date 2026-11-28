@@ -8487,3 +8487,71 @@ msgstr ""
 #: nova/helpers.py:1529
 msgid "Molecular cloud"
 msgstr ""
+
+#: templates/config_form.html:829
+msgid "Done"
+msgstr ""
+
+#: templates/config_form.html:830
+#, python-format
+msgid "Filled: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:831
+#, python-format
+msgid "Already complete: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:832
+#, python-format
+msgid "Matched, but SIMBAD had nothing to add: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:833
+#, python-format
+msgid "Position mismatch, nothing saved: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:834
+#, python-format
+msgid "Not found in SIMBAD: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:835
+#, python-format
+msgid "No stored position: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:836
+#, python-format
+msgid "Not checked: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:837
+#, python-format
+msgid "Failed: %(count)s"
+msgstr ""
+
+#: templates/config_form.html:838
+msgid ""
+"SIMBAD is not reachable, so the lookup stopped. Everything filled until "
+"then was saved."
+msgstr ""
+
+#: templates/config_form.html:839
+msgid ""
+"Position mismatch: SIMBAD's object is somewhere else. Nothing was saved "
+"for:"
+msgstr ""
+
+#: templates/config_form.html:840
+#, python-format
+msgid ""
+"%(id)s → SIMBAD: %(main_id)s, %(distance)s′ away (tolerance "
+"%(tolerance)s′)"
+msgstr ""
+
+#: templates/config_form.html:841
+#, python-format
+msgid "%(id)s → SIMBAD: %(main_id)s, without a position"
+msgstr ""

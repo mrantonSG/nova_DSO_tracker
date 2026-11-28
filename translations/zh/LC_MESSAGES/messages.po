@@ -8503,6 +8503,74 @@ msgstr "恒星形成区"
 msgid "Molecular cloud"
 msgstr "分子云"
 
+#: templates/config_form.html:829
+msgid "Done"
+msgstr "完成"
+
+#: templates/config_form.html:830
+#, python-format
+msgid "Filled: %(count)s"
+msgstr "已补全：%(count)s"
+
+#: templates/config_form.html:831
+#, python-format
+msgid "Already complete: %(count)s"
+msgstr "已完整：%(count)s"
+
+#: templates/config_form.html:832
+#, python-format
+msgid "Matched, but SIMBAD had nothing to add: %(count)s"
+msgstr "已匹配，但 SIMBAD 没有可补充的数据：%(count)s"
+
+#: templates/config_form.html:833
+#, python-format
+msgid "Position mismatch, nothing saved: %(count)s"
+msgstr "位置不符，未保存：%(count)s"
+
+#: templates/config_form.html:834
+#, python-format
+msgid "Not found in SIMBAD: %(count)s"
+msgstr "在 SIMBAD 中未找到：%(count)s"
+
+#: templates/config_form.html:835
+#, python-format
+msgid "No stored position: %(count)s"
+msgstr "无已保存的位置：%(count)s"
+
+#: templates/config_form.html:836
+#, python-format
+msgid "Not checked: %(count)s"
+msgstr "未检查：%(count)s"
+
+#: templates/config_form.html:837
+#, python-format
+msgid "Failed: %(count)s"
+msgstr "失败：%(count)s"
+
+#: templates/config_form.html:838
+msgid ""
+"SIMBAD is not reachable, so the lookup stopped. Everything filled until "
+"then was saved."
+msgstr "无法连接 SIMBAD，查询已停止。此前补全的内容均已保存。"
+
+#: templates/config_form.html:839
+msgid ""
+"Position mismatch: SIMBAD's object is somewhere else. Nothing was saved "
+"for:"
+msgstr "位置不符：SIMBAD 中的天体位于别处。以下对象未保存任何数据："
+
+#: templates/config_form.html:840
+#, python-format
+msgid ""
+"%(id)s → SIMBAD: %(main_id)s, %(distance)s′ away (tolerance "
+"%(tolerance)s′)"
+msgstr "%(id)s → SIMBAD：%(main_id)s，相距 %(distance)s′（容差 %(tolerance)s′）"
+
+#: templates/config_form.html:841
+#, python-format
+msgid "%(id)s → SIMBAD: %(main_id)s, without a position"
+msgstr "%(id)s → SIMBAD：%(main_id)s，无位置"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "刷新建议"
 

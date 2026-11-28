@@ -656,6 +656,83 @@
         });
     }
 
+    // Turns the fetch-details result (final SSE event or bulk JSON) into
+    // translated lines. Also used by objects_section.js for the bulk message.
+    window.novaFetchDetailsReport = function(data) {
+        const s = data.summary || {};
+        const counts = [
+            ['fetch_sum_filled', s.filled],
+            ['fetch_sum_nothing_missing', s.nothing_missing],
+            ['fetch_sum_no_new_data', s.no_new_data],
+            ['fetch_sum_mismatch', s.mismatch],
+            ['fetch_sum_not_found', s.not_found],
+            ['fetch_sum_no_position', s.no_position],
+            // The object that hit the outage got nothing from SIMBAD either.
+            ['fetch_sum_not_checked', (s.not_checked || 0) + (s.simbad_unavailable || 0)],
+            ['fetch_sum_errors', s.errors],
+        ];
+        const summary = counts
+            .filter(([, n]) => n > 0)
+            .map(([key, n]) => window.t(key, { count: n }));
+        const mismatches = (data.mismatches || []).map(m => (
+            m.distance_arcmin === null || m.distance_arcmin === undefined
+                ? window.t('fetch_mismatch_row_no_position', { id: m.object, main_id: m.main_id || '?' })
+                : window.t('fetch_mismatch_row', {
+                    id: m.object, main_id: m.main_id || '?',
+                    distance: m.distance_arcmin, tolerance: m.tolerance_arcmin,
+                })
+        ));
+        return {
+            summary: summary,
+            stopped: !!data.simbad_unavailable,
+            mismatches: mismatches,
+            notFound: data.not_found || [],
+        };
+    };
+
+    function fillFetchList(listId, blockId, lines) {
+        const list = document.getElementById(listId);
+        const block = blockId ? document.getElementById(blockId) : null;
+        if (!list) return;
+        list.replaceChildren(...lines.map(line => {
+            const li = document.createElement('li');
+            li.textContent = line;
+            return li;
+        }));
+        if (block) block.hidden = lines.length === 0;
+    }
+
+    function showFetchResults(data) {
+        const content = document.getElementById('fetch-progress-content');
+        const results = document.getElementById('fetch-progress-results');
+        const title = document.getElementById('fetch-progress-title');
+        const bar = document.getElementById('fetch-progress-bar');
+        if (!results) { window.location.reload(); return; }
+        const report = window.novaFetchDetailsReport(data);
+
+        if (title) title.textContent = window.t('fetch_done');
+        if (bar) { bar.classList.remove('active'); bar.style.removeProperty('animation'); }
+        if (content) content.classList.add('has-results');
+
+        fillFetchList('fetch-results-summary', null, report.summary);
+        const stopped = document.getElementById('fetch-results-stopped');
+        if (stopped) {
+            stopped.textContent = window.t('fetch_simbad_stopped');
+            stopped.hidden = !report.stopped;
+        }
+        const mmHeading = document.getElementById('fetch-results-mismatch-heading');
+        if (mmHeading) mmHeading.textContent = window.t('fetch_mismatch_heading');
+        fillFetchList('fetch-results-mismatches', 'fetch-results-mismatch-block', report.mismatches);
+        const nfHeading = document.getElementById('fetch-results-notfound-heading');
+        if (nfHeading) nfHeading.textContent = window.t('not_found_in_simbad');
+        fillFetchList('fetch-results-notfound', 'fetch-results-notfound-block', report.notFound);
+
+        const close = document.getElementById('fetch-results-close');
+        if (close) close.addEventListener('click', () => window.location.reload(), { once: true });
+        results.hidden = false;
+        if (close) close.focus();
+    }
+
     async function confirmAndFetchDetails(formElement) {
         if (!(await novaConfirm("This will scan all your objects and fetch missing details (Type, Magnitude, Size, etc.) from external databases.\n\nDepending on your library size, this may take a few moments.\n\nProceed?"))) {
             return;
@@ -698,12 +775,11 @@
                     text.innerText = data.message;
                 }
 
-                // Completion
+                // Completion: keep the window open with the summary; Close reloads.
                 if (data.done) {
                     evtSource.close();
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 800);
+                    if (bar) bar.style.width = '100%';
+                    showFetchResults(data);
                 }
             } catch (err) {
                 console.error("Stream parse error:", err);

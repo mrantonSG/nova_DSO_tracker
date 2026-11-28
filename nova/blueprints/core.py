@@ -102,6 +102,7 @@ import calendar
 from modules.astro_calculations import calculate_sun_events_cached, calculate_moon_phase_cached, calculate_observable_duration_vectorized
 import requests
 import modules.nova_data_fetcher as nova_data_fetcher
+from nova import mass_lookup
 
 from ics import Calendar, Event
 import arrow
@@ -1497,6 +1498,10 @@ def confirm_object():
 def stream_fetch_details():
     """
     Streams progress of fetching object details via Server-Sent Events (SSE).
+
+    Fills only empty fields, from SIMBAD, after a position check (see
+    nova.mass_lookup). The final event carries a summary (count per status)
+    and the mismatch and not-found lists.
     """
 
     @stream_with_context
@@ -1509,58 +1514,34 @@ def stream_fetch_details():
 
             total_count = len(objects_to_check)
             modified_count = 0
+            summary = mass_lookup.new_summary()
+            mismatches = []
+            not_found = []
+            simbad_unavailable = False
 
             # Send initial open event
             yield f"data: {json.dumps({'progress': 0, 'message': 'Starting analysis...'})}\n\n"
 
-            refetch_triggers = [None, "", "N/A", "Not Found", "Fetch Error"]
-
             for i, obj in enumerate(objects_to_check):
-                # Calculate percentage
                 pct = int((i / total_count) * 100)
                 yield f"data: {json.dumps({'progress': pct, 'message': f'Checking {obj.object_name}...'})}\n\n"
 
-                needs_update = (
-                        obj.type in refetch_triggers or
-                        obj.magnitude in refetch_triggers or
-                        obj.size in refetch_triggers or
-                        obj.sb in refetch_triggers or
-                        obj.constellation in refetch_triggers
-                )
-
-                if needs_update:
-                    item_modified = False
-                    try:
-                        # 1. Constellation Auto-Calc
-                        if obj.constellation in refetch_triggers and obj.ra_hours is not None and obj.dec_deg is not None:
-                            coords = SkyCoord(ra=obj.ra_hours * u.hourangle, dec=obj.dec_deg * u.deg)
-                            obj.constellation = get_constellation(coords, short_name=True)
-                            item_modified = True
-
-                        # 2. External API Fetch
-                        yield f"data: {json.dumps({'progress': pct, 'message': f'Fetching data for {obj.object_name}...'})}\n\n"
-                        fetched_data = nova_data_fetcher.get_astronomical_data(obj.object_name)
-
-                        if fetched_data.get("object_type"):
-                            obj.type = fetched_data["object_type"]
-                            item_modified = True
-                        if fetched_data.get("magnitude"):
-                            obj.magnitude = str(fetched_data["magnitude"])
-                            item_modified = True
-                        if fetched_data.get("size_arcmin"):
-                            obj.size = str(fetched_data["size_arcmin"])
-                            item_modified = True
-                        if fetched_data.get("surface_brightness"):
-                            obj.sb = str(fetched_data["surface_brightness"])
-                            item_modified = True
-
-                        if item_modified:
-                            modified_count += 1
-                            time.sleep(0.5)  # Polite delay
-
-                    except Exception as e:
-                        print(f"Failed details fetch for {obj.object_name}: {e}")
-                        # Continue stream despite individual object error
+                try:
+                    result = mass_lookup.fill_missing_details(obj)
+                except Exception as e:
+                    print(f"Failed details fetch for {obj.object_name}: {e}")
+                    summary["errors"] += 1
+                    continue  # Continue stream despite individual object error
+                mass_lookup.record(result, obj, summary, mismatches, not_found)
+                if result["changes"]:
+                    modified_count += 1
+                if result["status"] == "simbad_unavailable":
+                    # Stop asking SIMBAD; what was filled so far is saved below.
+                    simbad_unavailable = True
+                    summary["not_checked"] = total_count - i - 1
+                    break
+                if result["simbad_queried"]:
+                    time.sleep(0.5)  # Polite delay
 
             if modified_count > 0:
                 yield f"data: {json.dumps({'progress': 99, 'message': 'Saving changes...'})}\n\n"
@@ -1568,7 +1549,13 @@ def stream_fetch_details():
                 invalidate_object_caches(app_db_user.id, username, [], curves=False, outlook=False)
 
             # Send final done signal
-            yield f"data: {json.dumps({'progress': 100, 'message': 'Complete!', 'done': True, 'modified': modified_count})}\n\n"
+            final = {
+                'progress': 100, 'message': 'Complete!', 'done': True,
+                'modified': modified_count, 'summary': summary,
+                'mismatches': mismatches, 'not_found': not_found,
+                'simbad_unavailable': simbad_unavailable,
+            }
+            yield f"data: {json.dumps(final)}\n\n"
 
         except Exception as e:
             print(f"Stream Fetch Error: {e}")

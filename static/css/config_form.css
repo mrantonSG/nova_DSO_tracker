@@ -889,6 +889,82 @@
         100% { width: 98%; }
     }
 
+    /* Fetch details: results shown in the progress window when done */
+    /* A flex column capped at 85vh: title, summary, stopped notice and the
+       Close button keep their size; only the two lists shrink and scroll. */
+    #fetch-progress-content.has-results {
+        width: min(560px, 92vw);
+        max-height: 85vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        text-align: left;
+    }
+    #fetch-progress-content.has-results > * {
+        flex-shrink: 0;
+    }
+    /* :not([hidden]) so display:flex never unhides a hidden block */
+    #fetch-progress-content.has-results .fetch-results:not([hidden]) {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    .fetch-results > * {
+        flex-shrink: 0;
+    }
+    #fetch-results-mismatch-block:not([hidden]),
+    #fetch-results-notfound-block:not([hidden]) {
+        display: flex;
+        flex-direction: column;
+        flex: 0 1 auto;
+        min-height: 0;
+    }
+    .fetch-results {
+        margin-top: var(--space-4);
+        font-size: var(--font-size-2xs);
+        color: var(--text-secondary);
+    }
+    .fetch-results-summary {
+        margin: 0 0 var(--space-3);
+        padding-left: 18px;
+    }
+    .fetch-results-heading {
+        margin: var(--space-3) 0 var(--space-2);
+        font-size: var(--font-size-2xs);
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    .fetch-results-warning {
+        color: #94600f; /* Status Colors: warning */
+    }
+    p.fetch-results-warning {
+        background: rgba(176, 120, 30, 0.12);
+        border-radius: 6px;
+        padding: var(--space-2) var(--space-3);
+        margin: 0 0 var(--space-3);
+    }
+    .fetch-results-list {
+        margin: 0;
+        padding: var(--space-2) var(--space-3) var(--space-2) 28px;
+        flex: 0 1 auto;
+        min-height: calc(var(--space-6) * 2);
+        overflow-y: auto;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border-color, #d0cdc8);
+        border-radius: 6px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+    }
+    .fetch-results-actions {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: var(--space-4);
+    }
+    .fetch-results-actions .inline-button {
+        border-radius: 6px;
+    }
+
     /* =================================================================
        8. RIGS SECTION - COLUMN LAYOUT
        Container with columns for components and rigs.
@@ -1393,6 +1469,19 @@
 
 [data-theme="dark"] .progress-track {
     background: var(--nova-surface-alt, var(--bg-medium-alt));
+}
+
+[data-theme="dark"] .fetch-results-warning {
+    color: #e0aa50; /* Status Colors: warning */
+}
+
+[data-theme="dark"] p.fetch-results-warning {
+    background: rgba(224, 170, 80, 0.14);
+}
+
+[data-theme="dark"] .fetch-results-list {
+    background: var(--nova-surface-alt, var(--bg-tertiary));
+    border-color: rgba(255, 255, 255, 0.15);
 }
 
 /* Object grid container */

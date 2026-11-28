@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE version="1.3" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/votable-1.3.xsd">
+<RESOURCE type="results">
+<INFO name="QUERY_STATUS" value="OK"/>
+<INFO name="PROVIDER" value="CDS">SIMBAD TAP Service</INFO>
+<INFO name="QUERY" value='SELECT TOP 1 basic."main_id", basic."ra", basic."dec", basic."coo_err_maj", basic."coo_err_min", basic."coo_err_angle", basic."coo_wavelength", basic."coo_bibcode", allfluxes."V", basic."otype", basic."morph_type", basic."galdim_minaxis_prec", basic."galdim_minaxis", basic."galdim_angle", basic."galdim_bibcode", basic."galdim_qual", basic."galdim_majaxis", basic."galdim_wavelength", basic."galdim_majaxis_prec", ident."id" AS "matched_id" FROM basic JOIN allfluxes ON basic."oid" = allfluxes."oidref" JOIN ident ON basic."oid" = ident."oidref" WHERE id = &apos;NGC 5985&apos;'/>
+<TABLE name="result_S1795688100721">
+<FIELD arraysize="*" datatype="char" name="main_id" ucd="meta.id;meta.main" utype="mango:MangoObject.identifier">
+<DESCRIPTION>Main identifier for an object</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="ra" ucd="pos.eq.ra;meta.main" unit="deg" utype="mango:EpochPosition.longitude[CS.spaceSys=ICRS CT.epoch=J2000]">
+<DESCRIPTION>Right ascension</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="dec" ucd="pos.eq.dec;meta.main" unit="deg" utype="mango:EpochPosition.latitude[CS.spaceSys=ICRS CT.epoch=J2000]">
+<DESCRIPTION>Declination</DESCRIPTION>
+</FIELD>
+<FIELD datatype="float" name="coo_err_maj" ucd="phys.angSize.smajAxis;pos.errorEllipse;pos.eq" unit="mas" utype="mango:EpochPosition.errors.position/mango:error.PErrorEllipse.semiMajorAxis[CS.spaceSys=ICRS CT.epoch=J2000]">
+<DESCRIPTION>Coordinate error major axis</DESCRIPTION>
+</FIELD>
+<FIELD datatype="float" name="coo_err_min" ucd="phys.angSize.sminAxis;pos.errorEllipse;pos.eq" unit="mas" utype="mango:EpochPosition.errors.position/mango:error.PErrorEllipse.semiMinorAxis[CS.spaceSys=ICRS CT.epoch=J2000]">
+<DESCRIPTION>Coordinate error minor axis</DESCRIPTION>
+</FIELD>
+<FIELD datatype="short" name="coo_err_angle" ucd="pos.posAng;pos.errorEllipse;pos.eq" unit="deg" utype="mango:EpochPosition.errors.position/mango:error.PErrorEllipse.angle[CS.spaceSys=ICRS CT.epoch=J2000]">
+<DESCRIPTION>Coordinate error angle</DESCRIPTION>
+<VALUES null='-32768'/>
+</FIELD>
+<FIELD arraysize="1" datatype="char" name="coo_wavelength" ucd="instr.bandpass;pos.eq">
+<DESCRIPTION>Wavelength class for the origin of the coordinates (R,I,V,U,X,G)</DESCRIPTION>
+</FIELD>
+<FIELD arraysize="*" datatype="char" name="coo_bibcode" ucd="meta.bib.bibcode;pos.eq">
+<DESCRIPTION>Coordinate reference</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="V" ucd="phot.mag;em.opt.V" utype="mango:Brightness.value[CS.photCal=V]">
+<DESCRIPTION>V magnitude</DESCRIPTION>
+</FIELD>
+<FIELD arraysize="*" datatype="char" name="otype" ucd="src.class" utype="mango:Label.text[CT.vocabulary=https://www.ivoa.net/rdf/uat#classification]">
+<DESCRIPTION>Object type</DESCRIPTION>
+</FIELD>
+<FIELD arraysize="*" datatype="char" name="morph_type" ucd="src.morph.type">
+<DESCRIPTION>Morphological type</DESCRIPTION>
+</FIELD>
+<FIELD datatype="short" name="galdim_minaxis_prec">
+<DESCRIPTION>Angular size minor axis precision</DESCRIPTION>
+<VALUES null='-32768'/>
+</FIELD>
+<FIELD datatype="float" name="galdim_minaxis" ucd="phys.angSize.sminAxis" unit="arcmin">
+<DESCRIPTION>Angular size minor axis</DESCRIPTION>
+</FIELD>
+<FIELD datatype="short" name="galdim_angle" ucd="pos.posAng" unit="deg">
+<DESCRIPTION>Galaxy ellipse angle</DESCRIPTION>
+<VALUES null='-32768'/>
+</FIELD>
+<FIELD arraysize="*" datatype="char" name="galdim_bibcode" ucd="meta.bib.bibcode;phys.angSize">
+<DESCRIPTION>Galaxy dimension reference</DESCRIPTION>
+</FIELD>
+<FIELD arraysize="1" datatype="char" name="galdim_qual" ucd="meta.code.qual;phys.angSize">
+<DESCRIPTION>Galaxy dimension quality</DESCRIPTION>
+</FIELD>
+<FIELD datatype="float" name="galdim_majaxis" ucd="phys.angSize.smajAxis" unit="arcmin">
+<DESCRIPTION>Angular size major axis</DESCRIPTION>
+</FIELD>
+<FIELD arraysize="1" datatype="char" name="galdim_wavelength" ucd="instr.bandpass;phys.angSize">
+<DESCRIPTION>Wavelength class for the origin of the Galaxy dimension</DESCRIPTION>
+</FIELD>
+<FIELD datatype="short" name="galdim_majaxis_prec">
+<DESCRIPTION>Angular size major axis precision</DESCRIPTION>
+<VALUES null='-32768'/>
+</FIELD>
+<FIELD arraysize="*" datatype="char" name="matched_id" ucd="meta.id">
+<DESCRIPTION>Identifier</DESCRIPTION>
+</FIELD>
+<DATA>
+<BINARY>
+<STREAM encoding='base64'>
+AAAACU5HQyAgNTk4NUBtXPDLz2Q+QE2qfyE0bGc/GPXDPylrugBaTwAAABMyMDIw
+eUNhdC4xMzUwLi4uLjBHQCxwo+AAAAAAAAADU3lHAAAABFNCYmMABUAXq0sADwAA
+ABMyMDIzQXBKUy4uMjY5Li4uLjNNQkCWlcBPAAUAAAAJTkdDICA1OTg1
+</STREAM>
+</BINARY>
+</DATA>
+</TABLE>
+</RESOURCE>
+</VOTABLE>

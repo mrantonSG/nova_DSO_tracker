@@ -24,6 +24,115 @@ TOTAL_BUDGET = 15    # seconds for the whole fallback chain
 #   Astroquery Functions    #
 #############################
 
+# --- SIMBAD result-table readers (shared with nova.mass_lookup) ---
+def simbad_table_text(table, field_name_variants):
+    """First row's value of the first matching column as stripped text, or None."""
+    for name_variant in field_name_variants:
+        actual_col_name = None
+        if name_variant in table.colnames:
+            actual_col_name = name_variant
+        elif name_variant.upper() in table.colnames:
+            actual_col_name = name_variant.upper()
+        elif name_variant.lower() in table.colnames:
+            actual_col_name = name_variant.lower()
+
+        if actual_col_name and len(table[actual_col_name]) > 0 and not np.ma.is_masked(
+                table[actual_col_name][0]):
+            raw_value = table[actual_col_name][0]
+            if isinstance(raw_value, bytes):
+                return raw_value.decode('utf-8').strip()
+            elif isinstance(raw_value, str):
+                return raw_value.strip()
+            elif raw_value is not None:
+                try:
+                    return str(raw_value).strip()
+                except Exception:
+                    pass
+    return None
+
+
+def object_type_from_simbad_table(result_table, object_name):
+    """Choose the object type from a SIMBAD table with otype/morph_type columns."""
+    otype = simbad_table_text(result_table, ['otype', 'OTYPE'])
+    morph_type = simbad_table_text(result_table, ['morph_type', 'MORPH_TYPE'])
+
+    print(
+        f"[DEBUG] SIMBAD raw types for '{object_name}': otype='{otype}', morph_type='{morph_type}'")
+
+    generic_otypes = ['--', '?', '*', 'Object', 'Region', 'Unknown', 'Candidate', '']
+    galaxy_activity_types = ["AGN", "SyG", "Sy1", "Sy2", "LINER", "SBG", "GiG",
+                             "BiC"]  # Galaxy in Cluster, Blazar Candidate etc.
+
+    # Priority 1: Specific otype (that isn't a generic galaxy activity type if better morph is available)
+    if otype and otype not in generic_otypes:
+        if otype in galaxy_activity_types:
+            # If otype is an activity type, check if morph_type is more descriptive of the host
+            if morph_type and morph_type not in generic_otypes and morph_type.lower() != "galaxy":
+                print(
+                    f"[INFO] SIMBAD using morph_type '{morph_type}' (host) for AGN-like otype '{otype}' for '{object_name}'")
+                return morph_type
+            else:  # morph_type is generic or missing, use the activity type or a general "Galaxy"
+                print(f"[INFO] SIMBAD object type (from otype - activity) found for '{object_name}': {otype}")
+                return otype  # Return the specific activity type like AGN, SyG
+        else:  # Not an activity type, but a specific otype (e.g., PN, SNR)
+            print(f"[INFO] SIMBAD object type (from specific otype) found for '{object_name}': {otype}")
+            return otype
+
+    # Priority 2: Morphological type (if otype was generic/missing)
+    if morph_type and morph_type not in generic_otypes:
+        print(f"[INFO] SIMBAD object type (from morph_type) found for '{object_name}': {morph_type}")
+        return morph_type
+
+    print(f"[DEBUG] No definitive type found in SIMBAD for '{object_name}'.")
+    return None
+
+
+def magnitude_from_simbad_table(result, object_name):
+    """V magnitude from a SIMBAD table with a V column, or None."""
+    mag_col_name = None
+    potential_mag_cols = ['V', 'FLUX_V']
+    for col in potential_mag_cols:
+        actual_col_name = None
+        if col in result.colnames:
+            actual_col_name = col
+        elif col.upper() in result.colnames:
+            actual_col_name = col.upper()
+        elif col.lower() in result.colnames:
+            actual_col_name = col.lower()
+        if actual_col_name and len(result[actual_col_name]) > 0 and not np.ma.is_masked(result[actual_col_name][0]):
+            mag_col_name = actual_col_name
+            break
+    if mag_col_name:
+        vmag = result[mag_col_name][0]
+        if isinstance(vmag, (int, float)) and not np.isnan(vmag):
+            print(f"[DEBUG] SIMBAD magnitude ({mag_col_name}) for {object_name}: {vmag}")
+            return float(vmag)
+    return None
+
+
+def angular_size_from_simbad_table(result, object_name):
+    """Major axis (arcmin) from a SIMBAD table with galdim_majaxis, as {value, source}, or None."""
+    size_col_candidates = ['GALDIM_MAJAXIS', 'galdim_majaxis']
+    for col_name in size_col_candidates:
+        actual_col_name = None
+        if col_name in result.colnames:
+            actual_col_name = col_name
+        elif col_name.upper() in result.colnames:
+            actual_col_name = col_name.upper()
+        elif col_name.lower() in result.colnames:
+            actual_col_name = col_name.lower()
+        if actual_col_name and len(result[actual_col_name]) > 0 and not np.ma.is_masked(result[actual_col_name][0]):
+            value = result[actual_col_name][0]
+            try:
+                size = float(value)
+                if not np.isnan(size) and size > 0:
+                    print(f"[DEBUG] SIMBAD angular size ('{actual_col_name}') for {object_name}: {size} arcmin")
+                    return {"value": size, "source": "SIMBAD (galdim_majaxis)"}
+            except (ValueError, TypeError) as e:
+                print(f"[DEBUG] Error converting SIMBAD '{actual_col_name}' ({value}): {e}")
+    return None
+
+
 # --- Object Type ---
 def get_object_type_from_simbad(object_name):
     """Fetch object type from SIMBAD, trying otype and morph_type."""
@@ -35,63 +144,7 @@ def get_object_type_from_simbad(object_name):
         if result_table is None or len(result_table) == 0:
             print(f"[DEBUG] SIMBAD query for '{object_name}' returned no result table.")
             return None
-
-        def get_field_value(table, field_name_variants):
-            for name_variant in field_name_variants:
-                actual_col_name = None
-                if name_variant in table.colnames:
-                    actual_col_name = name_variant
-                elif name_variant.upper() in table.colnames:
-                    actual_col_name = name_variant.upper()
-                elif name_variant.lower() in table.colnames:
-                    actual_col_name = name_variant.lower()
-
-                if actual_col_name and len(table[actual_col_name]) > 0 and not np.ma.is_masked(
-                        table[actual_col_name][0]):
-                    raw_value = table[actual_col_name][0]
-                    if isinstance(raw_value, bytes):
-                        return raw_value.decode('utf-8').strip()
-                    elif isinstance(raw_value, str):
-                        return raw_value.strip()
-                    elif raw_value is not None:
-                        try:
-                            return str(raw_value).strip()
-                        except Exception:
-                            pass
-            return None
-
-        otype = get_field_value(result_table, ['otype', 'OTYPE'])
-        morph_type = get_field_value(result_table, ['morph_type', 'MORPH_TYPE'])
-
-        print(
-            f"[DEBUG] SIMBAD raw types for '{object_name}': otype='{otype}', morph_type='{morph_type}'")
-
-        generic_otypes = ['--', '?', '*', 'Object', 'Region', 'Unknown', 'Candidate', '']
-        galaxy_activity_types = ["AGN", "SyG", "Sy1", "Sy2", "LINER", "SBG", "GiG",
-                                 "BiC"]  # Galaxy in Cluster, Blazar Candidate etc.
-
-        # Priority 1: Specific otype (that isn't a generic galaxy activity type if better morph is available)
-        if otype and otype not in generic_otypes:
-            if otype in galaxy_activity_types:
-                # If otype is an activity type, check if morph_type is more descriptive of the host
-                if morph_type and morph_type not in generic_otypes and morph_type.lower() != "galaxy":
-                    print(
-                        f"[INFO] SIMBAD using morph_type '{morph_type}' (host) for AGN-like otype '{otype}' for '{object_name}'")
-                    return morph_type
-                else:  # morph_type is generic or missing, use the activity type or a general "Galaxy"
-                    print(f"[INFO] SIMBAD object type (from otype - activity) found for '{object_name}': {otype}")
-                    return otype  # Return the specific activity type like AGN, SyG
-            else:  # Not an activity type, but a specific otype (e.g., PN, SNR)
-                print(f"[INFO] SIMBAD object type (from specific otype) found for '{object_name}': {otype}")
-                return otype
-
-        # Priority 2: Morphological type (if otype was generic/missing)
-        if morph_type and morph_type not in generic_otypes:
-            print(f"[INFO] SIMBAD object type (from morph_type) found for '{object_name}': {morph_type}")
-            return morph_type
-
-        print(f"[DEBUG] No definitive type found in SIMBAD for '{object_name}'.")
-        return None
+        return object_type_from_simbad_table(result_table, object_name)
 
     except Exception as e:
         if "is not one of the accepted options" in str(e):
@@ -107,25 +160,7 @@ def get_magnitude_from_simbad(object_name):
     try:
         result = simbad_service.query_object(object_name, fields=('V',))
         if result is None or len(result) == 0: return None
-        mag_col_name = None
-        potential_mag_cols = ['V', 'FLUX_V']
-        for col in potential_mag_cols:
-            actual_col_name = None
-            if col in result.colnames:
-                actual_col_name = col
-            elif col.upper() in result.colnames:
-                actual_col_name = col.upper()
-            elif col.lower() in result.colnames:
-                actual_col_name = col.lower()
-            if actual_col_name and len(result[actual_col_name]) > 0 and not np.ma.is_masked(result[actual_col_name][0]):
-                mag_col_name = actual_col_name
-                break
-        if mag_col_name:
-            vmag = result[mag_col_name][0]
-            if isinstance(vmag, (int, float)) and not np.isnan(vmag):
-                print(f"[DEBUG] SIMBAD magnitude ({mag_col_name}) for {object_name}: {vmag}")
-                return float(vmag)
-        return None
+        return magnitude_from_simbad_table(result, object_name)
     except Exception as e:
         print(f"[ERROR] Failed query SIMBAD magnitude for {object_name}: {e}")
         return None
@@ -214,25 +249,7 @@ def get_angular_size_from_simbad(object_name):
         result = simbad_service.query_object(
             object_name, fields=('galdim_majaxis',))
         if result is None or len(result) == 0: return None
-        size_col_candidates = ['GALDIM_MAJAXIS', 'galdim_majaxis']
-        for col_name in size_col_candidates:
-            actual_col_name = None
-            if col_name in result.colnames:
-                actual_col_name = col_name
-            elif col_name.upper() in result.colnames:
-                actual_col_name = col_name.upper()
-            elif col_name.lower() in result.colnames:
-                actual_col_name = col_name.lower()
-            if actual_col_name and len(result[actual_col_name]) > 0 and not np.ma.is_masked(result[actual_col_name][0]):
-                value = result[actual_col_name][0]
-                try:
-                    size = float(value)
-                    if not np.isnan(size) and size > 0:
-                        print(f"[DEBUG] SIMBAD angular size ('{actual_col_name}') for {object_name}: {size} arcmin")
-                        return {"value": size, "source": "SIMBAD (galdim_majaxis)"}
-                except (ValueError, TypeError) as e:
-                    print(f"[DEBUG] Error converting SIMBAD '{actual_col_name}' ({value}): {e}")
-        return None
+        return angular_size_from_simbad_table(result, object_name)
     except Exception as e:
         print(f"[ERROR] Failed to query SIMBAD for angular size of {object_name}: {e}")
         return None

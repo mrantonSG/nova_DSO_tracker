@@ -8943,6 +8943,78 @@ msgstr "Région de formation d'étoiles"
 msgid "Molecular cloud"
 msgstr "Nuage moléculaire"
 
+#: templates/config_form.html:829
+msgid "Done"
+msgstr "Terminé"
+
+#: templates/config_form.html:830
+#, python-format
+msgid "Filled: %(count)s"
+msgstr "Complétés : %(count)s"
+
+#: templates/config_form.html:831
+#, python-format
+msgid "Already complete: %(count)s"
+msgstr "Déjà complets : %(count)s"
+
+#: templates/config_form.html:832
+#, python-format
+msgid "Matched, but SIMBAD had nothing to add: %(count)s"
+msgstr "Trouvés, mais SIMBAD n'avait rien à ajouter : %(count)s"
+
+#: templates/config_form.html:833
+#, python-format
+msgid "Position mismatch, nothing saved: %(count)s"
+msgstr "Position différente, rien enregistré : %(count)s"
+
+#: templates/config_form.html:834
+#, python-format
+msgid "Not found in SIMBAD: %(count)s"
+msgstr "Introuvables dans SIMBAD : %(count)s"
+
+#: templates/config_form.html:835
+#, python-format
+msgid "No stored position: %(count)s"
+msgstr "Aucune position enregistrée : %(count)s"
+
+#: templates/config_form.html:836
+#, python-format
+msgid "Not checked: %(count)s"
+msgstr "Non vérifiés : %(count)s"
+
+#: templates/config_form.html:837
+#, python-format
+msgid "Failed: %(count)s"
+msgstr "Échecs : %(count)s"
+
+#: templates/config_form.html:838
+msgid ""
+"SIMBAD is not reachable, so the lookup stopped. Everything filled until "
+"then was saved."
+msgstr ""
+"SIMBAD n'est pas joignable, la recherche s'est donc arrêtée. Tout ce qui "
+"avait été complété jusque-là a été enregistré."
+
+#: templates/config_form.html:839
+msgid ""
+"Position mismatch: SIMBAD's object is somewhere else. Nothing was saved "
+"for:"
+msgstr ""
+"Position différente : l'objet SIMBAD se trouve ailleurs. Rien n'a été "
+"enregistré pour :"
+
+#: templates/config_form.html:840
+#, python-format
+msgid ""
+"%(id)s → SIMBAD: %(main_id)s, %(distance)s′ away (tolerance "
+"%(tolerance)s′)"
+msgstr "%(id)s → SIMBAD : %(main_id)s, à %(distance)s′ (tolérance %(tolerance)s′)"
+
+#: templates/config_form.html:841
+#, python-format
+msgid "%(id)s → SIMBAD: %(main_id)s, without a position"
+msgstr "%(id)s → SIMBAD : %(main_id)s, sans position"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Suggestions de rafraîchissement"
 
