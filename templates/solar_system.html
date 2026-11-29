@@ -111,14 +111,18 @@
                     <button class="view-button" data-view="month" aria-pressed="false">{{ _('Month') }}</button>
                     <button class="view-button" data-view="year" aria-pressed="false">{{ _('Year') }}</button>
                 </div>
-                <label for="solar-month-select">{{ _('Month') }}:</label>
-                <select id="solar-month-select">
-                    {% for m in range(1, 13) %}
-                    <option value="{{ m }}">{{ '%02d' % m }}</option>
-                    {% endfor %}
-                </select>
-                <label for="solar-year-select">{{ _('Year') }}:</label>
-                <input type="number" id="solar-year-select" min="1900" max="2100" style="width:70px;"/>
+                {# One wrapper for the pickers: a disabled control shows no tooltip, so the
+                   Tonight hint (solar_system.js setViewButtons) sits on this instead. #}
+                <span id="solar-range-controls" class="solar-range-controls">
+                    <label for="solar-month-select">{{ _('Month') }}:</label>
+                    <select id="solar-month-select">
+                        {% for m in range(1, 13) %}
+                        <option value="{{ m }}">{{ '%02d' % m }}</option>
+                        {% endfor %}
+                    </select>
+                    <label for="solar-year-select">{{ _('Year') }}:</label>
+                    <input type="number" id="solar-year-select" min="1900" max="2100" style="width:70px;"/>
+                </span>
             </div>
             <p id="solar-chart-error" class="status-secondary" role="alert" hidden></p>
         </div>
@@ -350,6 +354,7 @@ const solarI18n = {
     inputsError:   {{ _('Could not load location data.') | tojson }},
     chartError:    {{ _('The altitude chart could not be drawn.') | tojson }},
     chartTitle:    {{ _('Altitude') | tojson }},
+    rangeTonight:  {{ _('Tonight follows the current night (or the simulated date). Choose Month or Year to use these.') | tojson }},
     now:           {{ _('Now') | tojson }},
     sunset:        {{ _('Sunset') | tojson }},
     sunrise:       {{ _('Sunrise') | tojson }},

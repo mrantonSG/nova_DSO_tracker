@@ -141,6 +141,37 @@
   display: none;
 }
 
+/* The chart's month and year pickers, one group so Tonight's hint (its title) shows on
+   hover while they are disabled; laid out as graph_view.css's #secondary-object-controls.
+   Disabled as base.css's disabled inputs (light and dark), so the value, tonight's month
+   and year, stays readable; the labels drop one text step, --nova-text-2 to -3. */
+#bodies-tab .solar-range-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#bodies-tab .solar-range-controls.is-disabled {
+  cursor: not-allowed;
+}
+
+#bodies-tab .solar-range-controls.is-disabled label {
+  color: var(--nova-text-3, var(--text-tertiary));
+}
+
+#bodies-tab .solar-range-controls select:disabled,
+#bodies-tab .solar-range-controls input:disabled {
+  background-color: var(--bg-light-gray);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* graph_view.css's dark .date-controls inputs set their own background; this one wins. */
+:root[data-theme="dark"] #bodies-tab .solar-range-controls select:disabled,
+:root[data-theme="dark"] #bodies-tab .solar-range-controls input:disabled {
+  background-color: var(--bg-medium);
+}
+
 /* =================================================================
    THE PLANETARY CALCULATOR (below the chart) AND THE CALENDAR FILTER
    ================================================================= */

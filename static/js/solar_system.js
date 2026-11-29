@@ -2417,6 +2417,16 @@
             btn.classList.toggle('active', on);
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
+        // Tonight is the current (or simulated) night, so the month and year pickers do
+        // nothing there: they are disabled but still show tonight's month and year
+        // (syncRangeControls). A disabled control fires no hover, so the reason is the
+        // wrapper's tooltip.
+        const tonight = state.view === 'day';
+        $('solar-month-select').disabled = tonight;
+        $('solar-year-select').disabled = tonight;
+        const range = $('solar-range-controls');
+        range.classList.toggle('is-disabled', tonight);
+        range.title = tonight ? (i18n.rangeTonight || '') : '';
     }
 
     function showChart(force) {

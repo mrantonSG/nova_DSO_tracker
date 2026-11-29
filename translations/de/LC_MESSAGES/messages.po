@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-22 21:04+0800\n"
+"POT-Creation-Date: 2026-11-29 07:05+0100\n"
 "PO-Revision-Date: 2026-03-27 13:26+0800\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -7027,6 +7027,14 @@ msgstr "Die Standortdaten konnten nicht geladen werden."
 #: templates/solar_system.html:351
 msgid "The altitude chart could not be drawn."
 msgstr "Das Höhendiagramm konnte nicht gezeichnet werden."
+
+#: templates/solar_system.html:357
+msgid ""
+"Tonight follows the current night (or the simulated date). Choose Month "
+"or Year to use these."
+msgstr ""
+"Heute Nacht zeigt die aktuelle Nacht (oder das simulierte Datum). Wählen "
+"Sie Monat oder Jahr, um diese Auswahl zu nutzen."
 
 #: templates/solar_system.html:354
 msgid "Sunset"

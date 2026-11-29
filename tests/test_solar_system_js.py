@@ -840,6 +840,36 @@ def test_chart_survives_refreshes(tmp_path):
     assert got["after"]["show"] == got["first"]["show"]
 
 
+def test_range_pickers_are_disabled_on_tonight(tmp_path):
+    """Tonight is the current (or simulated) night, so the month and year pickers are
+    disabled there, still showing its month and year, with the reason on their wrapper
+    (a disabled control shows no tooltip); Month and Year enable them and drop it."""
+    got = _run(tmp_path, """
+        h.online();
+        await h.load('bodies');
+        const buttons = h.context.document.querySelectorAll('.view-buttons .view-button');
+        const state = () => ({
+            month: h.$('solar-month-select').disabled, year: h.$('solar-year-select').disabled,
+            muted: h.$('solar-range-controls').classList.contains('is-disabled'),
+            title: h.$('solar-range-controls').title,
+            values: [h.$('solar-month-select').value, h.$('solar-year-select').value],
+        });
+        const out = {day: state()};
+        for (const v of ['month', 'year', 'day']) {
+            await buttons.find(b => b.dataset.view === v).fire('click');
+            await h.flush();
+            out[v + (v === 'day' ? 'Again' : '')] = state();
+        }
+        return out;
+    """, i18n=dict(FULL_I18N, rangeTonight="TONIGHT HINT"), sim=SIM_DATE)
+    tonight = {"month": True, "year": True, "muted": True, "title": "TONIGHT HINT",
+               "values": ["10", "2026"]}
+    assert got["day"] == tonight and got["dayAgain"] == tonight
+    for view in ("month", "year"):
+        assert got[view] == {"month": False, "year": False, "muted": False, "title": "",
+                             "values": ["10", "2026"]}, view
+
+
 def test_implausible_sensor_shows_the_check_line(tmp_path):
     """The ASI678MC with its pixel counts entered as mm (3840 x 2160 "mm"): the preview is
     only the muted check line, no ROI; the Moon's mosaic is a dash with that tooltip; the

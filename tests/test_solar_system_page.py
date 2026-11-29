@@ -101,6 +101,14 @@ def test_year_input_is_bounded_like_the_month_series(client):
     assert 'min="1900"' in year and 'max="2100"' in year
 
 
+def test_range_pickers_share_one_wrapper(client):
+    """The month and year pickers sit in #solar-range-controls, which carries Tonight's
+    tooltip while they are disabled (solar_system.js setViewButtons)."""
+    html = client.get("/solar_system").get_data(as_text=True)
+    wrap = re.search(r'<span id="solar-range-controls"[^>]*>(.*?)</span>', html, re.S).group(1)
+    assert 'id="solar-month-select"' in wrap and 'id="solar-year-select"' in wrap
+
+
 def test_transit_header_has_no_degree_subtext(client):
     """The transit cell's main line is a time, so its header carries no unit."""
     html = client.get("/solar_system").get_data(as_text=True)
