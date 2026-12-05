@@ -686,17 +686,8 @@
                 return;
             }
 
-            // 2. Filter Candidates (with fallback)
-            let candidates = filterCandidates(dataSource, 40, 45); // Gold
-            if (candidates.length === 0) candidates = filterCandidates(dataSource, 25, 30); // Silver
-            if (candidates.length === 0) candidates = filterCandidates(dataSource, 15, 1); // Bronze
-
-            // Failsafe: If filtering removed EVERYTHING (e.g. day time), pick ANY object
-            // This prevents the "blank screen" issue.
-            if (candidates.length === 0) {
-                console.warn("[Inspiration] No visible targets found. Showing unfiltered fallback.");
-                candidates = dataSource.slice(0, 50); // Just take top 50 raw items
-            }
+            // 2. Pick candidates (every match when filtered, quality tiers otherwise)
+            let candidates = selectInspirationCandidates(dataSource, window.isListFiltered);
 
             // Sort by current Position sort order (falls back to altitude-descending)
             if (typeof window.getEffectiveSortedData === 'function') {
@@ -881,6 +872,28 @@
     }
 
     // --- Helpers (Unchanged) ---
+
+    // The list the grid pages through. When the user has narrowed the list (a typed
+    // filter or the Show: menu), every match is shown, as on the Position tab, except
+    // objects with an error (the same check as filterCandidates). Otherwise the quality
+    // tiers pick highlights: Gold, else Silver, else Bronze, else the first 50.
+    // Returns a new array (the caller sorts it).
+    function selectInspirationCandidates(dataSource, isFiltered) {
+        if (isFiltered) return dataSource.filter(obj => !obj.error);
+
+        let candidates = filterCandidates(dataSource, 40, 45); // Gold
+        if (candidates.length === 0) candidates = filterCandidates(dataSource, 25, 30); // Silver
+        if (candidates.length === 0) candidates = filterCandidates(dataSource, 15, 1); // Bronze
+
+        // Failsafe: if filtering removed EVERYTHING (e.g. day time), pick ANY object
+        // This prevents the "blank screen" issue.
+        if (candidates.length === 0) {
+            console.warn("[Inspiration] No visible targets found. Showing unfiltered fallback.");
+            candidates = dataSource.slice(0, 50);
+        }
+        return candidates;
+    }
+
     function filterCandidates(data, minAlt, minDur) {
         return data.filter(obj => {
             if (obj.error) return false;
