@@ -18,17 +18,19 @@
  *             lon, timezone, altitude_threshold, sampling_interval, horizon_mask),
  *             settings (min_observable_minutes, max_moon_illumination,
  *             min_angular_separation, min_max_altitude, search_horizon_months) and
- *             objects, each with Object, ra, dec, ActiveProject and has_framing,
- *             the active projects also with the seven fields the row needs
- *             (common_name, project, type, constellation, magnitude, size, sb)
+ *             objects, each with Object, ra, dec, ActiveProject, has_framing and
+ *             in_outlook, the in_outlook rows also with the seven fields the row
+ *             needs (common_name, project, type, constellation, magnitude, size, sb)
  *   nowMs     the current instant, UTC milliseconds (Date.now())
  *   simDate   the simulation date 'YYYY-MM-DD', or null/'' for live
  *
  * What is reproduced from the worker, including the parts that look odd:
- *   - Objects: the active projects only (active_project == true), regardless of
- *     `enabled`, in the payload's order — which is update_outlook_cache()'s live
- *     query order, /api/desktop_inputs's object order (AstroObject.id) and so the
- *     order of the whole result before it is sorted.
+ *   - Objects: the rows the server flags in_outlook (is_outlook_object(), the rule
+ *     load_outlook_active_objects() applies: pinned whatever `enabled` says, or
+ *     enabled with a project In Planning or In Progress), in the payload's order —
+ *     which is update_outlook_cache()'s live query order, /api/desktop_inputs's
+ *     object order (AstroObject.id) and so the order of the whole result before it
+ *     is sorted.
  *   - Nights: _outlook_start_date() as the sim date (a strptime '%Y-%m-%d' the
  *     module accepts — day "07" as well as "7", out of range rejected), else today
  *     at the location; then search_horizon_months * 30 consecutive calendar days,
@@ -196,10 +198,10 @@
         const start = startDate(o.simDate, nowMs, tz, A);
         const nights = months * 30;
 
-        // Active projects only, whatever `enabled` says, skipping any the payload
-        // cannot place: get_ra_dec()'s guard returns no rows for such an object and
-        // the worker's per-object try keeps going, so the table just lacks them.
-        const projectObjects = inputs.objects.filter(obj => obj && obj.ActiveProject === true
+        // The server's Outlook set (in_outlook), skipping any the payload cannot
+        // place: get_ra_dec()'s guard returns no rows for such an object and the
+        // worker's per-object try keeps going, so the table just lacks them.
+        const projectObjects = inputs.objects.filter(obj => obj && obj.in_outlook === true
             && typeof obj.ra === 'number' && isFinite(obj.ra)
             && typeof obj.dec === 'number' && isFinite(obj.dec));
 

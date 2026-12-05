@@ -1,4 +1,4 @@
-"""Incremental Outlook updates on pin/unpin, notes edits and object edits.
+"""Incremental Outlook updates on pin/unpin, project status changes, notes edits and object edits.
 
 The per-object calculation (compute_outlook_object_opportunities) is replaced
 by a recording stub, so every test counts exactly which objects were
@@ -16,6 +16,7 @@ import pytest
 import nova
 import nova.blueprints.core as core
 from nova import AstroObject, DbUser, Location
+from nova.models import Project
 from nova.config import astro_context_cache
 from nova.helpers import outlook_cache_file
 
@@ -118,6 +119,8 @@ def test_filename_ignores_pins_and_notes(env):
     assert _filename(env) == before
     _set_object(env, "M42", project_name="new notes")
     assert _filename(env) == before
+    _set_project(env, "M42", "In Progress")
+    assert _filename(env) == before
 
 
 # ---------------------------------------------------------------------------
@@ -153,6 +156,81 @@ def test_unpin_drops_entries_without_calculating(env):
         data = _read(env, loc)
         assert _names(data) == {"Zen"}
         assert set(data["metadata"]["objects"]) == {"Zen"}
+
+
+def _set_project(env, object_name, status, pid="proj-1"):
+    """Create or update a project aimed at the object by UID."""
+    obj = env.session.query(AstroObject).filter_by(user_id=env.user.id, object_name=object_name).one()
+    project = env.session.get(Project, pid)
+    if project is None:
+        project = Project(id=pid, user_id=env.user.id, name=pid,
+                          target_object_record_uid=obj.record_uid)
+        env.session.add(project)
+    project.status = status
+    env.session.commit()
+    astro_context_cache.clear()
+
+
+def test_project_status_adds_and_drops_an_object(env):
+    """A project going In Planning / In Progress brings its (enabled, unpinned)
+    object into Outlook, calculating only that object; leaving those statuses drops
+    it again without calculating."""
+    _full_build(env)
+
+    _set_project(env, "M42", "In Planning")
+    _trigger(env)
+    assert sorted(env.calculated) == [("M42", 40), ("M42", 50)]
+    for loc in (LOCATION, SECOND):
+        assert set(_read(env, loc)["metadata"]["objects"]) == {"Zen", "M42"}
+
+    env.calculated.clear()
+    _set_project(env, "M42", "In Progress")      # still active: nothing to do
+    _trigger(env)
+    assert env.calculated == []
+    assert _names(_read(env)) == {"Zen", "M42"}
+
+    _set_project(env, "M42", "Completed")
+    _trigger(env)
+    assert env.calculated == []
+    for loc in (LOCATION, SECOND):
+        data = _read(env, loc)
+        assert _names(data) == {"Zen"}
+        assert set(data["metadata"]["objects"]) == {"Zen"}
+
+
+def test_project_status_change_reaches_get_outlook_data(env):
+    """No trigger: /get_outlook_data compares the file with the current set on its
+    own, a background sync for the new object, an inline drop when it leaves."""
+    _full_build(env)
+
+    _set_project(env, "M42", "In Progress")
+    data = env.client.get(f"/get_outlook_data?location={LOCATION}").get_json()
+    assert data["status"] == "starting"
+    target, args = _RecordingThread.calls[0]
+    assert target is nova.sync_outlook_cache
+    target(*args)
+    assert env.calculated == [("M42", 50)]
+    data = env.client.get(f"/get_outlook_data?location={LOCATION}").get_json()
+    assert {o["object_name"] for o in data["results"]} == {"Zen", "M42"}
+
+    env.calculated.clear()
+    _set_project(env, "M42", "On Hold")
+    data = env.client.get(f"/get_outlook_data?location={LOCATION}").get_json()
+    assert data["status"] == "complete"
+    assert {o["object_name"] for o in data["results"]} == {"Zen"}
+    assert env.calculated == []
+
+
+def test_disabled_object_with_an_active_project_stays_out(env):
+    """Active-project membership counts enabled objects only (pins ignore enabled)."""
+    _set_object(env, "M42", enabled=False)
+    _set_project(env, "M42", "In Progress")
+    _full_build(env)
+    assert set(_read(env)["metadata"]["objects"]) == {"Zen"}
+
+    _set_object(env, "M42", enabled=True)
+    _trigger(env)
+    assert sorted(env.calculated) == [("M42", 40), ("M42", 50)]
 
 
 def test_moved_object_is_recalculated(env):

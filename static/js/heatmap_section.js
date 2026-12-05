@@ -33,6 +33,12 @@
         renderHeatmapFromCache();
     }
 
+    // dashboard.js calls this once its rows (window.latestDSOData, which the Show:
+    // filter reads) have loaded; nothing to redraw before the heatmap itself has.
+    function refreshHeatmapShowFilter() {
+        if (globalHeatmapData) renderHeatmapFromCache();
+    }
+
     function _localHeatmapLoaded() {
         return !!(window.NovaAstro && window.NovaDashboardRows && window.NovaHeatmap);
     }
@@ -322,10 +328,25 @@
         const data = globalHeatmapData;
         const plotDiv = document.getElementById('yearly-heatmap-plot');
 
-        // --- UPDATED: Use Global Toggle ---
-        const activeToggle = document.getElementById('global-active-toggle');
-        const onlyActive = activeToggle ? activeToggle.checked : false;
-        console.log('[heatmap] renderHeatmapFromCache called, onlyActive:', onlyActive, 'activeToggle:', activeToggle);
+        // --- Show: menu (dashboard.js), matched by object name: the heatmap's rows
+        // are enabled objects, and window.latestDSOData holds every enabled object ---
+        const showFilter = typeof window.getShowFilter === 'function' ? window.getShowFilter() : 'all';
+        const showByName = new Map();
+        if (showFilter !== 'all') {
+            (window.latestDSOData || []).forEach(d => {
+                showByName.set(String(d.Object), {
+                    pinned: window.isPinnedValue(d.ActiveProject),
+                    statuses: Array.isArray(d.project_statuses) ? d.project_statuses : []
+                });
+            });
+        }
+        // An object the dashboard rows lack (not loaded yet): the heatmap's own pin flag
+        const passesShow = (i) => {
+            if (showFilter === 'all') return true;
+            const state = showByName.get(String(data.ids[i])) || { pinned: data.active[i] === 1, statuses: [] };
+            return window.matchesShow(state.pinned, state.statuses, showFilter);
+        };
+        console.log('[heatmap] renderHeatmapFromCache called, showFilter:', showFilter);
         // ----------------------------------
 
         // Get Saved View Settings from Global (index.html)
@@ -391,10 +412,10 @@
                 else inactiveCount++;
             });
         }
-        console.log('[heatmap] Active counts: active=', activeCount, 'inactive=', inactiveCount, 'onlyActive=', onlyActive);
+        console.log('[heatmap] Active counts: active=', activeCount, 'inactive=', inactiveCount, 'showFilter=', showFilter);
 
         for(let i=0; i < data.y.length; i++) {
-            if (onlyActive && data.active[i] === 0) continue;
+            if (!passesShow(i)) continue;
             if (!checkViewMatch(i)) continue;
 
             filteredY.push(data.y[i]);
@@ -554,6 +575,7 @@
 
     // Expose functions needed by other scripts
     window.updateHeatmapFilter = updateHeatmapFilter;
+    window.refreshHeatmapShowFilter = refreshHeatmapShowFilter;
     window.fetchAndRenderHeatmap = fetchAndRenderHeatmap;
     window.resetHeatmapState = resetHeatmapState;
     // The two label helpers, for tests/test_heatmap_labels.py

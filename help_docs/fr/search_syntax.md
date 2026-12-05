@@ -48,7 +48,7 @@ L'onglet **Inspiration** offre une façon graphique de parcourir les cibles pote
 
 * **Position :** Coordonnées et visibilité en temps réel.
 * **Propriétés :** Données statiques comme Magnitude, Taille et Constellation.
-* **Perspectives :** Une prévision à long terme montrant les meilleures nuits pour imager vos projets actifs.
+* **Perspectives :** Une prévision à long terme montrant les meilleures nuits pour imager vos objets épinglés et vos projets actifs (En planification ou En cours).
 * **Heatmap :** Un calendrier annuel visuel montrant quand les objets sont visibles.
 * **Inspiration :** Une galerie visuelle des cibles actuellement visibles avec images et résumés.
 * **Journal :** Une liste d'accès rapide de toutes vos sessions enregistrées.

@@ -126,6 +126,38 @@
     
         let allOutlookOpportunities = [];
         window.latestDSOData = []; // <--- EXPOSE DATA GLOBALLY for Inspiration Tab
+
+        // --- Show: menu (#dso-show-filter), on every tab. Not persisted. ---
+        // 'pinned' is AstroObject.active_project (ActiveProject). The project values
+        // match when ANY of the object's projects has the status (project_statuses,
+        // from /api/desktop_library and the batch rows: enabled objects only).
+        const SHOW_FILTER_STATUSES = {
+            'active': ['In Planning', 'In Progress'],
+            'in-planning': ['In Planning'],
+            'in-progress': ['In Progress']
+        };
+
+        function getShowFilter() {
+            const select = document.getElementById('dso-show-filter');
+            return select ? select.value : 'all';
+        }
+
+        function isPinnedValue(ap) {
+            return ap === true || ap === 1 || ap === '1' || ap === 'true';
+        }
+
+        /** Whether an object passes the Show: menu: `pinned` a boolean, `statuses` its projects' statuses. */
+        function matchesShow(pinned, statuses, filter = getShowFilter()) {
+            if (filter === 'pinned') return !!pinned;
+            const wanted = SHOW_FILTER_STATUSES[filter];
+            if (!wanted) return true; // 'all'
+            return Array.isArray(statuses) && statuses.some(status => wanted.includes(status));
+        }
+
+        // The heatmap (heatmap_section.js) filters with the same rule
+        window.getShowFilter = getShowFilter;
+        window.matchesShow = matchesShow;
+        window.isPinnedValue = isPinnedValue;
         let currentOutlookSort = { columnKey: 'date', ascending: true };
         let novaRankMap = {}; // <--- NOVA RANKING PERSISTENCE - stores object names (uppercase) to rank data
 
@@ -524,6 +556,11 @@
                     isAnyFilterActive = true;
                     break;
                 }
+            }
+
+            // The Show: menu narrows the list too
+            if (getShowFilter() !== 'all') {
+                isAnyFilterActive = true;
             }
 
             // --- FIX: Also show button if a Saved View is active ---
@@ -2121,6 +2158,10 @@
     
             // Store impossible status for sorting logic
             row.dataset.impossible = objectData.is_geometrically_impossible ? 'true' : 'false';
+
+            // Show: menu state, on every row (impossible and error rows included)
+            row.dataset.pinned = isPinnedValue(objectData.ActiveProject) ? 'true' : 'false';
+            row.dataset.projectStatuses = JSON.stringify(Array.isArray(objectData.project_statuses) ? objectData.project_statuses : []);
     
             if (objectData.error === true || (objectData['Common Name'] && String(objectData['Common Name']).startsWith("Error:"))) {
                 row.style.backgroundColor = getDangerBgColor();
@@ -2132,8 +2173,7 @@
                 row.title = "Object never rises above your altitude threshold.";
                 row.onclick = () => { showGraph(objectData.Object); }; // Still allow click to verify graph
             } else {
-                const ap = objectData.ActiveProject;
-                if ((ap === true) || (ap === 1) || (ap === '1') || (ap === 'true')) {
+                if (isPinnedValue(objectData.ActiveProject)) {
                     row.classList.add('active-project-row');
                 }
                 row.onclick = () => { showGraph(objectData.Object); };
@@ -2338,6 +2378,11 @@
         // 1. Apply filters (calculates window.currentFilteredData)
         filterTable();
 
+        // The heatmap's Show: filter reads window.latestDSOData: redraw it now the rows are in
+        if (activeTab === 'heatmap' && getShowFilter() !== 'all' && typeof window.refreshHeatmapShowFilter === 'function') {
+            window.refreshHeatmapShowFilter();
+        }
+
         tbody.dataset.loading = 'false';
         updateStatusStrip();
 
@@ -2476,6 +2521,7 @@
           const tbody = document.getElementById("data-body");
           if (!tbody) return;
           const rows = tbody.getElementsByTagName("tr");
+          const showFilter = getShowFilter();
           const activeFilters = {};
           for (const columnKey in columnConfig) {
             if (columnConfig.hasOwnProperty(columnKey) && columnConfig[columnKey].filterable) {
@@ -2580,18 +2626,18 @@
             // If the user HAS typed a filter (activeFilters not empty), we let it show (override hiding).
             if (showRow && HIDE_INVISIBLE_PREF) {
                 const isImpossible = rows[i].dataset.impossible === 'true';
-                const filtersActive = Object.keys(activeFilters).length > 0;
+                const filtersActive = Object.keys(activeFilters).length > 0 || showFilter !== 'all';
     
                 if (isImpossible && !filtersActive) {
                     showRow = false;
                 }
             }
     
-            // --- NEW: Global Active Only Logic ---
-            const globalActiveToggle = document.getElementById('global-active-toggle');
-            if (showRow && globalActiveToggle && globalActiveToggle.checked) {
-                // Rows are marked with 'active-project-row' in appendRows() if they are active
-                if (!rows[i].classList.contains('active-project-row')) {
+            // --- Show: menu (per-row state set in appendRows()) ---
+            if (showRow && showFilter !== 'all') {
+                let statuses = [];
+                try { statuses = JSON.parse(rows[i].dataset.projectStatuses || '[]'); } catch (e) { statuses = []; }
+                if (!matchesShow(rows[i].dataset.pinned === 'true', statuses, showFilter)) {
                     showRow = false;
                 }
             }
@@ -2603,7 +2649,7 @@
           // --- EXPOSE FILTERED DATA FOR INSPIRATION TAB ---
     
           // 1. Set Flag: Filters are active if activeFilters has keys
-          window.isListFiltered = (Object.keys(activeFilters).length > 0);
+          window.isListFiltered = (Object.keys(activeFilters).length > 0) || showFilter !== 'all';
     
           // 2. Reconstruct visible list robustly
           if (window.latestDSOData && window.latestDSOData.length > 0) {
@@ -3363,7 +3409,15 @@
           currentJournalSort.columnKey = initialJournalSortColumnKey;
           currentJournalSort.ascending = (initialJournalSortOrder === "asc");
           const removeFiltersBtn = document.getElementById('remove-filters-btn');
-          if (removeFiltersBtn) { removeFiltersBtn.addEventListener('click', clearAllFilters); }
+          if (removeFiltersBtn) {
+              removeFiltersBtn.addEventListener('click', () => {
+                  // Remove Filter also sets Show: back to All objects; loading a saved
+                  // view (loadView -> clearAllFilters) leaves Show: as it is.
+                  const showFilterSelect = document.getElementById('dso-show-filter');
+                  if (showFilterSelect) showFilterSelect.value = 'all';
+                  clearAllFilters();
+              });
+          }
     
           // --- ADDED FOR SAVED VIEWS ---
           savedViewsDropdown = document.getElementById('saved-views-dropdown');
@@ -3483,10 +3537,10 @@
               }
           });
     
-          // --- NEW: Global Active Only Listener ---
-          const globalActiveToggle = document.getElementById('global-active-toggle');
-          if (globalActiveToggle) {
-              globalActiveToggle.addEventListener('change', () => {
+          // --- Show: menu listener ---
+          const showFilterSelect = document.getElementById('dso-show-filter');
+          if (showFilterSelect) {
+              showFilterSelect.addEventListener('change', () => {
                   // 1. Update List Tables (Position / Properties)
                   filterTable();
     
@@ -3522,17 +3576,20 @@
             const tableBody = document.getElementById('outlook-body');
             if (!tableBody) return;
     
-            // --- NEW: Prepare Active Projects Set for fast lookup ---
-            const activeOnlyToggle = document.getElementById('global-active-toggle');
-            const isActiveOnly = activeOnlyToggle ? activeOnlyToggle.checked : false;
-            const activeObjectsSet = new Set();
-    
-            if (isActiveOnly && window.latestDSOData) {
+            // --- Show: menu, matched by object name against the dashboard rows ---
+            // Outlook covers pinned objects (enabled or not) and enabled objects with an
+            // active project. latestDSOData holds every enabled object, so a row whose
+            // object is not there is a disabled pinned object: pinned, no statuses.
+            // Before the rows have loaded this guess covers every row; finalizeFetch()'s
+            // filterTable() redraws this table once they are in.
+            const showFilter = getShowFilter();
+            const showByName = new Map();
+            if (showFilter !== 'all' && window.latestDSOData) {
                 window.latestDSOData.forEach(d => {
-                    const ap = d.ActiveProject;
-                    if (ap === true || ap === 1 || ap === '1' || ap === 'true') {
-                        activeObjectsSet.add(d.Object);
-                    }
+                    showByName.set(String(d.Object), {
+                        pinned: isPinnedValue(d.ActiveProject),
+                        statuses: Array.isArray(d.project_statuses) ? d.project_statuses : []
+                    });
                 });
             }
             // --------------------------------------------------------
@@ -3550,11 +3607,12 @@
                 if (input && input.value.trim() !== '' && outlookKey) { allFilters[outlookKey] = input.value.trim().toLowerCase(); }
             });
             let filteredData = allOutlookOpportunities.filter(opp => {
-                // --- NEW: Active Only Check ---
-                if (isActiveOnly && !activeObjectsSet.has(opp.object_name)) {
-                    return false;
+                // --- Show: menu ---
+                if (showFilter !== 'all') {
+                    const state = showByName.get(String(opp.object_name)) || { pinned: true, statuses: [] };
+                    if (!matchesShow(state.pinned, state.statuses, showFilter)) return false;
                 }
-                // ------------------------------
+                // ------------------
     
                 return Object.keys(allFilters).every(key => {
                     const filterValue = allFilters[key]; const config = outlookColumnConfig[key];

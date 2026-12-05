@@ -8577,6 +8577,23 @@ msgstr "%(id)s → SIMBAD：%(main_id)s，相距 %(distance)s′（容差 %(tole
 msgid "%(id)s → SIMBAD: %(main_id)s, without a position"
 msgstr "%(id)s → SIMBAD：%(main_id)s，无位置"
 
+#: templates/index.html:103
+msgid "Show:"
+msgstr "显示："
+
+#: templates/index.html:105
+msgid "All objects"
+msgstr "全部天体"
+
+#: templates/index.html:107
+msgid "Active projects"
+msgstr "活跃项目"
+
+#: templates/mobile_outlook.html:182
+msgid ""
+"No imaging opportunities found for your pinned objects or active projects."
+msgstr "未为您的已置顶天体或活跃项目找到成像机会。"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "刷新建议"
 

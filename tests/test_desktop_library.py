@@ -3,9 +3,9 @@
 The browser computes the astronomy columns itself (static/js/nova_astro.js) and
 takes everything else from here: per enabled object, the non-astronomy fields of
 the /api/get_desktop_data_batch row (obj.to_dict() plus framing_rig, has_notes,
-session_count), in the batch's order. These tests pin the two together by walking
-every batch page, and cover the three added fields' edge cases, user isolation,
-auth, and the settings.skyglow_flags gate /api/desktop_inputs now carries.
+session_count, project_statuses), in the batch's order. These tests pin the two
+together by walking every batch page, and cover the added fields' edge cases, user
+isolation, auth, and the settings.skyglow_flags gate /api/desktop_inputs now carries.
 """
 
 from datetime import date
@@ -13,10 +13,11 @@ from datetime import date
 import pytest
 
 from nova.config import astro_context_cache
-from nova.models import AstroObject, DbUser, JournalSession, Location, Rig, SavedFraming
+from nova.models import AstroObject, DbUser, JournalSession, Location, Project, Rig, SavedFraming
 
 LOC_NAME = "Default Test Loc"  # created by the conftest client fixture (lat 50, lon 10, UTC)
-LIBRARY_KEYS = set(AstroObject().to_dict()) | {"framing_rig", "has_notes", "session_count"}
+LIBRARY_KEYS = set(AstroObject().to_dict()) | {"framing_rig", "has_notes", "session_count",
+                                                "project_statuses"}
 
 
 def _user(db_session, username="default"):
@@ -208,6 +209,50 @@ def test_session_count(client, db_session):
     assert rows["M42"]["session_count"] == 0
 
 
+# --- project_statuses ---------------------------------------------------------------------
+
+def _project(db_session, pid, user_id, target_uid, status, target_name=None):
+    db_session.add(Project(id=pid, user_id=user_id, name=pid, status=status,
+                           target_object_name=target_name, target_object_record_uid=target_uid))
+
+
+def test_project_statuses_sorted_deduplicated_by_uid(client, db_session):
+    """Every status of the object's projects, matched by target_object_record_uid:
+    sorted, each once. The project's target name plays no part."""
+    user = _user(db_session)
+    obj = AstroObject(user_id=user.id, object_name="NGC 7000", ra_hours=20.98, dec_deg=44.5)
+    db_session.add(obj)
+    db_session.flush()
+    _project(db_session, "p1", user.id, obj.record_uid, "In Progress")
+    _project(db_session, "p2", user.id, obj.record_uid, "Completed")
+    _project(db_session, "p3", user.id, obj.record_uid, "In Progress")
+    _project(db_session, "p4", user.id, obj.record_uid, "In Planning")
+    # Named after M42 but aimed at NGC 7000's UID: counts for NGC 7000 only
+    _project(db_session, "p5", user.id, obj.record_uid, "On Hold", target_name="M42")
+    db_session.commit()
+
+    rows = _by_name(_assert_library_matches_batch(client, LOC_NAME))
+
+    assert rows["NGC 7000"]["project_statuses"] == ["Completed", "In Planning", "In Progress", "On Hold"]
+    assert rows["M42"]["project_statuses"] == []
+
+
+def test_project_statuses_empty_uid(client, db_session):
+    """An object without a UID gets [], even next to projects with an empty or
+    missing target UID; those projects count for no object."""
+    user = _user(db_session)
+    db_session.add(AstroObject(user_id=user.id, object_name="No UID", ra_hours=1.0, dec_deg=40.0,
+                               record_uid=None))
+    _project(db_session, "p-none", user.id, None, "In Progress", target_name="No UID")
+    _project(db_session, "p-empty", user.id, "", "In Planning", target_name="No UID")
+    db_session.commit()
+
+    rows = _by_name(_assert_library_matches_batch(client, LOC_NAME))
+
+    assert rows["No UID"]["project_statuses"] == []
+    assert rows["M42"]["project_statuses"] == []
+
+
 # --- multi-user isolation, auth ----------------------------------------------------------
 
 def test_library_never_shows_another_users_rows(multi_user_client, db_session):
@@ -243,6 +288,22 @@ def test_library_never_shows_another_users_rows(multi_user_client, db_session):
     assert set(rows) == own
     assert rows["M42"]["framing_rig"] == ""
     assert rows["M42"]["session_count"] == 1
+
+
+def test_project_statuses_never_count_another_users_projects(multi_user_client, db_session):
+    """B's project aimed at A's object UID is not A's project."""
+    client, ids = multi_user_client
+    a_id, b_id = ids["user_a_id"], ids["user_b_id"]
+    obj_a = AstroObject(user_id=a_id, object_name="M31", ra_hours=0.71, dec_deg=41.27)
+    db_session.add(obj_a)
+    db_session.flush()
+    _project(db_session, "b-proj", b_id, obj_a.record_uid, "In Progress")
+    _project(db_session, "a-proj", a_id, obj_a.record_uid, "In Planning")
+    db_session.commit()
+
+    rows = _by_name(_assert_library_matches_batch(client, "UserA_Home"))
+
+    assert rows["M31"]["project_statuses"] == ["In Planning"]
 
 
 def test_library_auth_matches_the_batch(mu_client_logged_out):

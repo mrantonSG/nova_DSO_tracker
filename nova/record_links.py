@@ -183,6 +183,43 @@ def framed_object_uids(db, user_id):
         SavedFraming.object_record_uid != "")))
 
 
+# --- Project status per object ----------------------------------------------------
+
+# Project.status values that make an object an "active project" on the dashboard's
+# Show: menu and in Outlook. Unrelated to AstroObject.active_project (Pinned).
+ACTIVE_PROJECT_STATUSES = ("In Planning", "In Progress")
+
+
+def project_statuses_by_object_uid(db, user_id):
+    """{object record_uid: sorted, de-duplicated statuses of user_id's projects whose
+    target_object_record_uid is that UID}. Projects with no target UID, or no status,
+    count for nothing. Another user's object with the same UID is never matched here:
+    callers look the result up with their own objects' UIDs."""
+    if user_id is None:
+        return {}
+    statuses = {}
+    for uid, status in db.execute(select(Project.target_object_record_uid, Project.status).where(
+            Project.user_id == user_id,
+            Project.target_object_record_uid.isnot(None),
+            Project.target_object_record_uid != "")):
+        if status:
+            statuses.setdefault(uid, set()).add(status)
+    return {uid: sorted(found) for uid, found in statuses.items()}
+
+
+def is_outlook_object(obj, project_statuses):
+    """True when Outlook covers `obj`: pinned (active_project, whatever `enabled`
+    says), or enabled with a project In Planning or In Progress. `project_statuses`
+    is project_statuses_by_object_uid() for the object's own user. The one rule for
+    the Outlook worker (load_outlook_active_objects) and the browser's Outlook
+    (/api/desktop_inputs' in_outlook flag)."""
+    if obj.active_project:
+        return True
+    if not obj.enabled or not obj.record_uid:
+        return False
+    return any(s in ACTIVE_PROJECT_STATUSES for s in project_statuses.get(obj.record_uid, ()))
+
+
 # --- Reference counts: what a delete would break --------------------------------
 
 class ObjectReferences(NamedTuple):

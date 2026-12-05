@@ -900,7 +900,7 @@ dd {
   background: var(--nova-accent-light);
 }
 
-/* 6. ACTIVE ONLY CHECKBOX */
+/* 6. SHOW: MENU LABEL */
 #saved-views-container label {
   display: flex;
   align-items: center;
@@ -909,13 +909,6 @@ dd {
   color: var(--nova-text-3);
   cursor: pointer;
   user-select: none;
-}
-
-#global-active-toggle {
-  width: 14px;
-  height: 14px;
-  accent-color: var(--nova-accent);
-  cursor: pointer;
 }
 
 /* 7. DETAIL PAGE TAB BAR (Chart / Notes & Framing / Opportunities / Journal / SIMBAD) */

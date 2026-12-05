@@ -9023,6 +9023,25 @@ msgstr "%(id)s → SIMBAD : %(main_id)s, à %(distance)s′ (tolérance %(tolera
 msgid "%(id)s → SIMBAD: %(main_id)s, without a position"
 msgstr "%(id)s → SIMBAD : %(main_id)s, sans position"
 
+#: templates/index.html:103
+msgid "Show:"
+msgstr "Afficher :"
+
+#: templates/index.html:105
+msgid "All objects"
+msgstr "Tous les objets"
+
+#: templates/index.html:107
+msgid "Active projects"
+msgstr "Projets actifs"
+
+#: templates/mobile_outlook.html:182
+msgid ""
+"No imaging opportunities found for your pinned objects or active projects."
+msgstr ""
+"Aucune opportunité d'imagerie trouvée pour vos objets épinglés ou vos "
+"projets actifs."
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Suggestions de rafraîchissement"
 

@@ -102,7 +102,8 @@ def _loc(**over):
 
 
 def _obj(name, **over):
-    obj = {"Object": name, "ra": 0.0, "dec": 0.0, "ActiveProject": True, "has_framing": False,
+    obj = {"Object": name, "ra": 0.0, "dec": 0.0, "ActiveProject": True, "in_outlook": True,
+           "has_framing": False,
            "common_name": name, "project": "p", "type": "T", "constellation": "C",
            "magnitude": "1", "size": "2", "sb": "3"}
     obj.update(over)
@@ -127,16 +128,20 @@ def _london(y, mo, d, hh, mm):
     return int(pytz.timezone("Europe/London").localize(datetime(y, mo, d, hh, mm)).timestamp() * 1000)
 
 
-# --- the active-project filter ---------------------------------------------------
+# --- the Outlook set ---------------------------------------------------------------
 
-def test_active_project_only_whatever_enabled_says(tmp_path):
-    """The worker's load_outlook_active_objects() takes active_project rows, not
-    enabled ones: B is enabled but not a project, C is a project but disabled."""
-    objects = [_obj("A"), _obj("B", ActiveProject=False, enabled=True), _obj("C", enabled=False)]
+def test_the_servers_in_outlook_flag_decides(tmp_path):
+    """The server applies load_outlook_active_objects()'s rule (is_outlook_object) and
+    flags the rows in_outlook; the module takes exactly those, whatever ActiveProject
+    or enabled say: B is enabled but not in Outlook, C is in Outlook but disabled, D
+    is an active project that is not pinned, E is pinned but not flagged."""
+    objects = [_obj("A"), _obj("B", ActiveProject=False, in_outlook=False, enabled=True),
+               _obj("C", enabled=False), _obj("D", ActiveProject=False),
+               _obj("E", in_outlook=False)]
     r = _run(tmp_path, [_case("x", objects, {"minutes": 720, "maxAltitude": 90, "phase": 0, "sep": 180})])
     names = [row["object_name"] for row in r["x"]["rows"]]
-    assert set(names) == {"A", "C"}, names
-    assert names[:2] == ["A", "C"], "the payload's own object order, per night"
+    assert set(names) == {"A", "C", "D"}, names
+    assert names[:3] == ["A", "C", "D"], "the payload's own object order, per night"
 
 
 def test_an_object_without_coordinates_is_skipped_not_fatal(tmp_path):

@@ -9018,6 +9018,25 @@ msgstr ""
 msgid "%(id)s → SIMBAD: %(main_id)s, without a position"
 msgstr "%(id)s → SIMBAD: %(main_id)s, ohne Position"
 
+#: templates/index.html:103
+msgid "Show:"
+msgstr "Anzeigen:"
+
+#: templates/index.html:105
+msgid "All objects"
+msgstr "Alle Objekte"
+
+#: templates/index.html:107
+msgid "Active projects"
+msgstr "Aktive Projekte"
+
+#: templates/mobile_outlook.html:182
+msgid ""
+"No imaging opportunities found for your pinned objects or active projects."
+msgstr ""
+"Für Ihre angepinnten Objekte und aktiven Projekte wurden keine "
+"Aufnahmefenster gefunden."
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Vorschläge aktualisieren"
 

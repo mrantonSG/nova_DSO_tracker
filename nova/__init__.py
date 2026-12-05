@@ -116,6 +116,7 @@ from nova.models import (
 )
 from nova.record_links import (
     LINKS as UID_LINKS, adopt_unlinked_rows_for_user, framed_object_uids,
+    is_outlook_object, project_statuses_by_object_uid,
     repoint_object_links, rig_for_uid, sync_rig_links,
 )
 from nova.sync_time import utc_now
@@ -2201,12 +2202,16 @@ def _outlook_location_inputs(location_name, user_config, status_key):
 
 
 def load_outlook_active_objects(user_id, status_key):
-    """Active project objects (live DB), their RA/DEC lookup map and the framed set."""
+    """The objects Outlook covers (live DB): pinned objects plus enabled objects with a
+    project In Planning or In Progress (is_outlook_object), their RA/DEC lookup map and
+    the framed set."""
     db = get_db()
     # Id order: the browser-built Outlook (static/js/nova_outlook.js) walks
     # /api/desktop_inputs's id-ordered rows, so same-date rows keep one order.
-    active_rows = db.query(AstroObject).filter_by(user_id=user_id, active_project=True)\
-        .order_by(AstroObject.id).all()
+    project_statuses = project_statuses_by_object_uid(db, user_id)
+    active_rows = [o for o in db.query(AstroObject).filter_by(user_id=user_id)
+                   .order_by(AstroObject.id).all()
+                   if is_outlook_object(o, project_statuses)]
     project_objects = [o.to_dict() for o in active_rows]
 
     # Fetch framing status for Outlook

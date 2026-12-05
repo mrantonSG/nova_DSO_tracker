@@ -89,8 +89,9 @@ from nova.models import (
     Component, SavedView, SavedFraming, Rig, Location, UiPref
 )
 from nova.record_links import (
-    adopt_unlinked_rows, framed_object_uids, object_for_uid, object_references,
-    repoint_object_links, rigs_by_uid, sync_framing_links,
+    adopt_unlinked_rows, framed_object_uids, is_outlook_object, object_for_uid,
+    object_references, project_statuses_by_object_uid, repoint_object_links,
+    rigs_by_uid, sync_framing_links,
 )
 from nova.framing_objects import build_framing_objects
 from nova.journal_rows import build_journal_rows
@@ -2392,11 +2393,13 @@ def _up_now_inputs_payload(db, user, location, user_prefs_dict, include_enabled=
     the mobile payload must not carry it. (The dashboard takes its enabled rows
     from /api/desktop_library; the graph view looks objects up here, disabled too.)
 
-    `include_outlook_fields` adds the seven fields a browser-built Outlook row
-    needs (_outlook_row_fields), so it does not have to join /api/desktop_library,
-    which only carries enabled objects. Only active-project rows get them, the only
-    rows Outlook covers, so the constellation fallback runs for those alone and the
-    other rows (project notes included) stay as small as before. The mobile
+    `include_outlook_fields` adds `in_outlook` to every row (is_outlook_object: the
+    worker's own rule, pinned or an enabled object with a project In Planning or In
+    Progress) and the seven fields a browser-built Outlook row needs
+    (_outlook_row_fields), so it does not have to join /api/desktop_library, which
+    only carries enabled objects. Only rows with in_outlook get the seven fields, the
+    only rows Outlook covers, so the constellation fallback runs for those alone and
+    the other rows (project notes included) stay as small as before. The mobile
     payload must not carry them.
     """
     # Every object of the user, in id order (no enabled filter, no pagination).
@@ -2408,6 +2411,7 @@ def _up_now_inputs_payload(db, user, location, user_prefs_dict, include_enabled=
         framed_uids = framed_object_uids(db, user.id)
     except Exception:
         pass
+    project_statuses = project_statuses_by_object_uid(db, user.id) if include_outlook_fields else {}
 
     objects_data = []
     for obj_record in objects:
@@ -2423,8 +2427,11 @@ def _up_now_inputs_payload(db, user, location, user_prefs_dict, include_enabled=
         }
         if include_enabled:
             row["enabled"] = bool(obj_record.enabled)
-        if include_outlook_fields and obj_record.active_project:
-            row.update(_outlook_row_fields(obj_record))
+        if include_outlook_fields:
+            in_outlook = is_outlook_object(obj_record, project_statuses)
+            row["in_outlook"] = in_outlook
+            if in_outlook:
+                row.update(_outlook_row_fields(obj_record))
         objects_data.append(row)
 
     horizon_mask = [[hp.az_deg, hp.alt_min_deg]
@@ -2477,12 +2484,15 @@ def api_mobile_up_now_inputs():
 
 
 def _desktop_library_fields(db, user_id, objects):
-    """{AstroObject.id: {framing_rig, has_notes, session_count}} for `objects`:
-    the three fields a desktop dashboard row adds to obj.to_dict(). Shared by
-    /api/get_desktop_data_batch and /api/desktop_library so they cannot drift.
+    """{AstroObject.id: {framing_rig, has_notes, session_count, project_statuses}}
+    for `objects`: the four fields a desktop dashboard row adds to obj.to_dict().
+    Shared by /api/get_desktop_data_batch and /api/desktop_library so they cannot
+    drift.
 
-    Framings, rigs and sessions are user_id's own rows only, found by the
-    object's record UID.
+    Framings, rigs, sessions and projects are user_id's own rows only, found by the
+    object's record UID. project_statuses is the sorted, de-duplicated statuses of
+    the projects whose target_object_record_uid is the object's UID ([] for an
+    object without a UID); the dashboard's Show: menu filters on it.
     """
     object_uids = [obj.record_uid for obj in objects if obj.record_uid]
     # framing_rig label: the user's rig found by the framing's rig UID; the
@@ -2504,11 +2514,13 @@ def _desktop_library_fields(db, user_id, objects):
                 JournalSession.object_record_uid.in_(object_uids))
         .group_by(JournalSession.object_record_uid).all()
     }
+    statuses_map = project_statuses_by_object_uid(db, user_id)
     return {
         obj.id: {
             'framing_rig': framing_map.get(obj.record_uid) or '',
             'has_notes': bool(re.sub(r'<[^>]+>', '', obj.project_name or '').strip().lower() not in ('none', '')),
-            'session_count': session_map.get(obj.record_uid, 0)
+            'session_count': session_map.get(obj.record_uid, 0),
+            'project_statuses': statuses_map.get(obj.record_uid, []) if obj.record_uid else [],
         }
         for obj in objects
     }
@@ -2522,10 +2534,11 @@ def api_desktop_inputs():
     (graph day/month/year), both on nova_astro.js and nova_transit.js, and the
     Outlook table. No DB writes, no calculation.
 
-    Each active-project row also carries the seven fields a browser-built Outlook row
-    needs (_outlook_row_fields) and the settings block the two imaging criteria
-    its filters use, so it never has to join /api/desktop_library: that endpoint
-    only serves enabled objects, and Outlook covers the active projects.
+    Each row carries `in_outlook` (is_outlook_object), and each in_outlook row also
+    the seven fields a browser-built Outlook row needs (_outlook_row_fields); the
+    settings block carries the two imaging criteria its filters use, so it never has
+    to join /api/desktop_library: that endpoint only serves enabled objects, and
+    Outlook covers pinned objects whatever `enabled` says.
 
     ?location=<name> picks one of the caller's own locations; an unknown name, or
     another user's, is 404 with no data. Without the parameter the active location

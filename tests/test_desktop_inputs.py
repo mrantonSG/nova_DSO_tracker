@@ -10,7 +10,7 @@ import json
 from nova import app, get_db, _outlook_criteria
 from nova.config import astro_context_cache
 from nova.helpers import get_ra_dec
-from nova.models import AstroObject, DbUser, Location, UiPref
+from nova.models import AstroObject, DbUser, Location, Project, UiPref
 
 LOC_NAME = "Default Test Loc"  # created by the conftest client fixture (lat 50, lon 10, UTC)
 
@@ -33,6 +33,9 @@ OUTLOOK_ROW_KEYS = {
     "common_name", "project", "type", "constellation",
     "magnitude", "size", "sb",
 }
+
+# What every /api/desktop_inputs row adds to MOBILE_OBJECT_KEYS
+DESKTOP_ROW_KEYS = {"enabled", "in_outlook"}
 
 SETTINGS_KEYS = {
     "hide_invisible", "calc_invisible",
@@ -89,15 +92,15 @@ def test_desktop_inputs_returns_the_documented_shape(client, db_session):
     assert data["location"]["name"] == LOC_NAME
     assert isinstance(data["location"]["horizon_mask"], list)
 
-    # All of the user's objects, each carrying the enabled flag; only the active
-    # projects (the rows Outlook covers) also carry the Outlook fields.
-    kinds = {o["Object"]: o["ActiveProject"] for o in data["objects"]}
+    # All of the user's objects, each carrying the enabled and in_outlook flags; only
+    # the rows Outlook covers (in_outlook) also carry the Outlook fields.
+    kinds = {o["Object"]: o["in_outlook"] for o in data["objects"]}
     assert kinds["M42"] is False and kinds["M13"] is True
     for item in data["objects"]:
-        if item["ActiveProject"]:
-            assert set(item.keys()) == MOBILE_OBJECT_KEYS | {"enabled"} | OUTLOOK_ROW_KEYS
+        if item["in_outlook"]:
+            assert set(item.keys()) == MOBILE_OBJECT_KEYS | DESKTOP_ROW_KEYS | OUTLOOK_ROW_KEYS
         else:
-            assert set(item.keys()) == MOBILE_OBJECT_KEYS | {"enabled"}
+            assert set(item.keys()) == MOBILE_OBJECT_KEYS | DESKTOP_ROW_KEYS
         # No calculation ran (raw inputs only).
         assert "Altitude Current" not in item
 
@@ -316,7 +319,7 @@ def test_desktop_inputs_outlook_fields_match_get_ra_dec(client, db_session):
         for o in db_session.query(AstroObject).filter_by(user_id=user.id).all()
     }
 
-    for row in (r for r in data["objects"] if r["ActiveProject"]):
+    for row in (r for r in data["objects"] if r["in_outlook"]):
         expected = get_ra_dec(row["Object"], objects_map=objects_map)
         assert row["common_name"] == expected["Common Name"]
         assert row["project"] == expected["Project"]
@@ -366,8 +369,8 @@ def test_desktop_inputs_outlook_fields_only_on_active_projects(client, db_sessio
 
     rows = {o["Object"]: o for o in client.get('/api/desktop_inputs').get_json()["objects"]}
 
-    assert set(rows["NGC 7000"].keys()) == MOBILE_OBJECT_KEYS | {"enabled"}
-    assert set(rows["IC 1396"].keys()) == MOBILE_OBJECT_KEYS | {"enabled"} | OUTLOOK_ROW_KEYS
+    assert set(rows["NGC 7000"].keys()) == MOBILE_OBJECT_KEYS | DESKTOP_ROW_KEYS
+    assert set(rows["IC 1396"].keys()) == MOBILE_OBJECT_KEYS | DESKTOP_ROW_KEYS | OUTLOOK_ROW_KEYS
     assert rows["IC 1396"]["constellation"] == "Cep"
     # Once, for the active row; never for the inactive one.
     assert looked_up == [1]
@@ -389,6 +392,63 @@ def test_desktop_inputs_settings_pair_with_outlook_criteria(client, monkeypatch)
     assert type(settings["min_max_altitude"]) is type(criteria["min_max_altitude"]) is float
     assert settings["search_horizon_months"] == criteria["search_horizon_months"] == 1
     assert type(settings["search_horizon_months"]) is type(criteria["search_horizon_months"]) is int
+
+
+def _add_project(db_session, pid, user_id, target_uid, status):
+    db_session.add(Project(id=pid, user_id=user_id, name=pid, status=status,
+                           target_object_record_uid=target_uid))
+
+
+def test_desktop_inputs_in_outlook_is_the_workers_outlook_set(client, db_session):
+    """in_outlook is load_outlook_active_objects()'s set, in its order: pinned
+    whatever `enabled` says, plus enabled objects with a project In Planning or In
+    Progress (any of their projects); nothing else."""
+    import nova
+    user = db_session.query(DbUser).filter_by(username="default").one()
+    objs = {}
+    for name, pinned, enabled in [("Pinned", True, True), ("Pinned off", True, False),
+                                  ("Planning", False, True), ("Progress", False, True),
+                                  ("Mixed", False, True), ("Done", False, True),
+                                  ("Planning off", False, False), ("No UID", False, True)]:
+        objs[name] = AstroObject(user_id=user.id, object_name=name, ra_hours=1.0, dec_deg=40.0,
+                                 active_project=pinned, enabled=enabled,
+                                 record_uid=None if name == "No UID" else f"uid-{name}")
+        db_session.add(objs[name])
+    db_session.flush()
+    _add_project(db_session, "p1", user.id, "uid-Planning", "In Planning")
+    _add_project(db_session, "p2", user.id, "uid-Progress", "In Progress")
+    _add_project(db_session, "p3", user.id, "uid-Mixed", "Completed")
+    _add_project(db_session, "p4", user.id, "uid-Mixed", "In Progress")
+    _add_project(db_session, "p5", user.id, "uid-Done", "Completed")
+    _add_project(db_session, "p6", user.id, "uid-Done", "On Hold")
+    _add_project(db_session, "p7", user.id, "uid-Planning off", "In Planning")
+    _add_project(db_session, "p8", user.id, None, "In Progress")
+    _add_project(db_session, "p9", user.id, "", "In Progress")
+    db_session.commit()
+    astro_context_cache.clear()
+
+    data = client.get('/api/desktop_inputs').get_json()
+    flagged = [o["Object"] for o in data["objects"] if o["in_outlook"]]
+    assert set(flagged) == {"Pinned", "Pinned off", "Planning", "Progress", "Mixed"}
+
+    with app.app_context():
+        worker, _map, _framed = nova.load_outlook_active_objects(user.id, "test")
+    assert [o["Object"] for o in worker] == flagged
+
+
+def test_desktop_inputs_in_outlook_ignores_another_users_projects(multi_user_client, db_session):
+    client, ids = multi_user_client
+    a_id, b_id = ids["user_a_id"], ids["user_b_id"]
+    db_session.add(AstroObject(user_id=a_id, object_name="A Obj", ra_hours=1.0, dec_deg=40.0,
+                               record_uid="uid-a"))
+    db_session.flush()
+    _add_project(db_session, "b-proj", b_id, "uid-a", "In Progress")
+    db_session.commit()
+    astro_context_cache.clear()
+
+    rows = {o["Object"]: o for o in client.get(
+        '/api/desktop_inputs', query_string={"location": "UserA_Home"}).get_json()["objects"]}
+    assert rows["A Obj"]["in_outlook"] is False
 
 
 # --- the existing endpoint is untouched --------------------------------------------------

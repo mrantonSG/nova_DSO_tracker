@@ -33,7 +33,7 @@ Pour garder Nova App rapide, vous pouvez **Désactiver** les objets que vous n'i
 Vous pouvez modifier la plupart des champs directement dans la liste sans quitter la page :
 
 * **Coordonnées & Statistiques :** Les mises à jour de RA/DEC, Magnitude, Taille ou Brillance de surface sont utiles si vous voulez affiner la précision de position ou ajouter des données manquantes.
-* **Projet actif :** Cochez cette case pour marquer l'objet comme priorité. Les objets "Actifs" reçoivent une mise en évidence spéciale dans l'outil de prévision **Perspectives**.
+* **Épinglé :** Cochez cette case pour marquer l'objet comme priorité. Les objets épinglés sont toujours inclus dans l'outil de prévision **Perspectives**, et le menu **Afficher :** du tableau de bord permet de n'afficher que les objets épinglés.
 
 **Notes & Partage**
 

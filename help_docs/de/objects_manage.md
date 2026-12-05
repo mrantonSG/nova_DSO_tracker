@@ -33,7 +33,7 @@ Um die Nova App schnell zu halten, können Sie Objekte **deaktivieren**, die Sie
 Sie können die meisten Felder direkt in der Liste bearbeiten, ohne die Seite zu verlassen:
 
 * **Koordinaten & Statistiken:** Updates zu RA/DEC, Magnitude, Größe oder Oberflächenhelligkeit sind nützlich, wenn Sie die Positionsgenauigkeit verbessern oder fehlende Daten hinzufügen möchten.
-* **Aktives Projekt:** Aktivieren Sie dieses Kontrollkästchen, um das Objekt als Priorität zu markieren. "Aktive" Objekte erhalten eine besondere Hervorhebung im **Ausblick**-Prognosetool.
+* **Angepinnt:** Aktivieren Sie dieses Kontrollkästchen, um das Objekt als Priorität zu markieren. Angepinnte Objekte sind immer im **Ausblick**-Prognosetool enthalten, und über das Menü **Anzeigen:** im Dashboard lassen sich nur angepinnte Objekte anzeigen.
 
 **Notizen & Teilen**
 

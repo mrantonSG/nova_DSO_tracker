@@ -100,10 +100,14 @@
             </svg>
         </button>
 
-        <label style="display:flex; align-items:center; margin-left:10px; cursor:pointer; font-size: var(--font-size-2xs); user-select: none; color: var(--text-dark-alt);">
-            <input type="checkbox" id="global-active-toggle" style="margin-right:5px;">
-            {{ _('Pinned') }}
-        </label>
+        <label for="dso-show-filter">{{ _('Show:') }}</label>
+        <select id="dso-show-filter" class="styled-select" autocomplete="off">
+            <option value="all" selected>{{ _('All objects') }}</option>
+            <option value="pinned">{{ _('Pinned') }}</option>
+            <option value="active">{{ _('Active projects') }}</option>
+            <option value="in-planning">{{ _('In Planning') }}</option>
+            <option value="in-progress">{{ _('In Progress') }}</option>
+        </select>
 
         {% if ai_enabled %}
         <div style="display: flex; align-items: center; gap: 5px; margin-left: 10px;">

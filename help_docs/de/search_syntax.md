@@ -48,7 +48,7 @@ Der **Inspiration**-Tab bietet eine grafische Möglichkeit, potenzielle Ziele zu
 
 * **Position:** Echtzeit-Koordinaten und Sichtbarkeit.
 * **Eigenschaften:** Statische Daten wie Magnitude, Größe und Sternbild.
-* **Ausblick:** Eine langfristige Prognose, die die besten Nächte zum Fotografieren Ihrer aktiven Projekte zeigt.
+* **Ausblick:** Eine langfristige Prognose, die die besten Nächte zum Fotografieren Ihrer angepinnten Objekte und Ihrer aktiven Projekte (In Planung oder In Arbeit) zeigt.
 * **Heatmap:** Ein visueller Jahreskalender, der zeigt, wann Objekte sichtbar sind.
 * **Inspiration:** Eine visuelle Galerie aktuell sichtbarer Ziele mit Bildern und Zusammenfassungen.
 * **Journal:** Eine Schnellzugriffsliste aller Ihrer aufgezeichneten Sitzungen.
