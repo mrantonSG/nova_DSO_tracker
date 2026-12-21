@@ -75,6 +75,9 @@ class Project(Base):
     final_image_file = Column(String(256), nullable=True)  # Path to the final image (similar to session_image_file)
     goals = Column(Text, nullable=True)  # Goals and completion status (rich text)
     status = Column(String(32), nullable=False, default="In Progress")  # e.g., 'In Progress', 'Completed', 'On Hold'
+    # Exposure plan: JSON text {filter key: target minutes}. NULL = never set
+    # (and never sent over a value in sync); "{}" = a plan that was cleared.
+    exposure_plan = Column(Text, nullable=True)
 
     # --- Instance sync (see nova/sync_time.py): stamped by the sync_v1
     # upgrade backfill; nothing writes these yet.

@@ -411,7 +411,7 @@ _COLUMN_CLASSES: dict[type, dict[str, tuple[str, ...]]] = {
         SYNC: (
             "id", "name", "target_object_name", "target_object_record_uid",
             "description_notes", "framing_notes", "processing_notes", "goals",
-            "status",
+            "status", "exposure_plan",
         ),
         LOCAL: ("user_id", "sync_changed_at", "sync_rev"),
         FILE: ("final_image_file",),
@@ -464,6 +464,65 @@ PLAN_ORDER: tuple[type, ...] = (
 )
 
 TABLE_MODEL: dict[str, type] = {m.__tablename__: m for m in PLAN_ORDER}
+
+
+# --- Feature-gated columns ---------------------------------------------------
+#
+# A column added after PROTOCOL_VERSION 1 shipped. An older peer refuses a whole
+# payload that carries a column it does not know (unknown_column, see
+# _validate_payload), so a gated column travels only between peers that both
+# advertise its feature: the hub in its /hello body, a client in the
+# X-Nova-Sync-Features header. Toward or from any other peer the column is left
+# out of the records, and a record without a column never writes it.
+SYNC_FEATURES: tuple[str, ...] = ("exposure_plan",)
+FEATURE_COLUMNS: dict[str, tuple[tuple[type, str], ...]] = {
+    "exposure_plan": ((Project, "exposure_plan"),),
+}
+# Columns whose NULL means "this side never had a value", not "cleared" (a
+# cleared plan is stored as "{}"). An incoming NULL there is read like an absent
+# key, so a peer that never received the column cannot wipe it.
+NULL_MEANS_ABSENT: dict[type, tuple[str, ...]] = {
+    Project: ("exposure_plan",),
+}
+
+
+def parse_features(raw) -> frozenset:
+    """The features a peer advertises that this instance knows: from a list
+    (the /hello body) or a comma-separated header value. Anything else: none."""
+    if isinstance(raw, str):
+        items = raw.split(",")
+    elif isinstance(raw, (list, tuple)):
+        items = raw
+    else:
+        return frozenset()
+    return frozenset(str(item).strip() for item in items
+                     if str(item).strip() in SYNC_FEATURES)
+
+
+def gate_records(table: str, records, features) -> list:
+    """Drop, in place, every gated column of `table` whose feature is not in
+    `features`. Returns `records`."""
+    model = TABLE_MODEL.get(table)
+    for feature, columns in FEATURE_COLUMNS.items():
+        if feature in features:
+            continue
+        for gated_model, column in columns:
+            if gated_model is not model:
+                continue
+            for record in records or []:
+                if isinstance(record, dict):
+                    record.pop(column, None)
+    return records
+
+
+def gate_payload(payload, features):
+    """gate_records() over every table of an engine payload, in place.
+    Returns `payload`."""
+    if isinstance(payload, dict) and isinstance(payload.get("records"), dict):
+        for table, records in payload["records"].items():
+            if isinstance(records, list):
+                gate_records(table, records, features)
+    return payload
 
 # Columns SQLite stores as DATE; every other timestamp column is a DATETIME.
 _DATE_COLUMNS = frozenset({"date_utc", "created_at", "updated_at"})
@@ -1105,6 +1164,8 @@ def _record_values(model: type, record: Mapping[str, Any]) -> dict:
         if column not in record:
             continue
         raw = record[column]
+        if raw is None and column in NULL_MEANS_ABSENT.get(model, ()):
+            continue
         values[column] = parse_date(raw) if column in _DATE_COLUMNS else raw
     for reserved in (KEY_HORIZON, KEY_PROJECT_IDS, KEY_FILES):
         if reserved in record:

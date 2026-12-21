@@ -43,11 +43,12 @@ from nova.sync_engine import (
     placement_guard, placement_target, record_to_payload,
     reoffer_placed_rows, row_key, server_untouched, settle_owed_files,
     parse_datetime, staged_index, sweep_sync_leftovers, sync_lock, to_iso,
+    SYNC_FEATURES, gate_payload, gate_records, parse_features,
 )
 from nova.sync_time import utc_now
 from nova.sync_transport import (
     AUTH_HEADER, CHUNK_BYTES, CODE_PROTOCOL_MISMATCH, MAX_CHUNK_BYTES,
-    MAX_JSON_BYTES, PROTOCOL_HEADER, PROTOCOL_VERSION,
+    MAX_JSON_BYTES, PROTOCOL_HEADER, PROTOCOL_VERSION, FEATURES_HEADER,
     PUSH_SESSION_TTL_SECONDS, SNAPSHOT_DEFAULT_LIMIT, SNAPSHOT_MAX_LIMIT,
     authenticate, clear_push_session, drop_uploads, finalize_upload,
     hub_offset_from_client, load_push_session, refusal_payload,
@@ -167,6 +168,9 @@ def _sync_auth(view):
         touch_last_used(db, token)
         g.sync_token = token
         g.sync_user = user
+        # What the client can take and send beyond protocol 1 (an older
+        # client sends no header: no gated column travels either way).
+        g.sync_peer_features = parse_features(request.headers.get(FEATURES_HEADER, ""))
         return view(*args, **kwargs)
 
     return wrapper
@@ -190,6 +194,7 @@ def hello() -> Response:
     return _ok({
         "server_time": to_iso(utc_now()),
         "app_version": APP_VERSION,
+        "features": list(SYNC_FEATURES),
         "account": {"user_id": user.id, "username": user.username},
         "server_rev": counter_rev(db, user.id),
         "untouched": server_untouched(db, user.id),
@@ -234,7 +239,7 @@ def changes() -> Response:
         payload = export_changes(db, user, since, side="server",
                                  exclude_revs=exclude,
                                  with_files=bool(body.get("with_files", True)))
-    return _ok({"payload": payload})
+    return _ok({"payload": gate_payload(payload, g.sync_peer_features)})
 
 
 @sync_api_bp.route('/api/sync/v1/snapshot', methods=['POST'])
@@ -278,8 +283,9 @@ def snapshot() -> Response:
         done = len(page) <= limit
         rows = page[:limit]
         shared = shared_log_paths(db)
-        records = [record_to_payload(model, row, user=user, shared_paths=shared)
-                   for row in rows]
+        records = gate_records(table, [record_to_payload(model, row, user=user,
+                                                         shared_paths=shared)
+                                       for row in rows], g.sync_peer_features)
         refs = collect_files(db, user, rows={model: rows}, shared_paths=shared)
         manifest = export_files(db, user, refs)
         skipped = [_ref_summary(r) for r in refs if r.missing]
@@ -435,6 +441,9 @@ def push_plan() -> Response:
         # First the hub finishes what an earlier push left owing: placed from
         # staging when the bytes are still here, asked for again when not.
         _owed, reupload = _settle_owed(db, user)
+        # Only a client that advertises a feature may write its columns. The
+        # gated payload is also what the session stores for push/apply.
+        gate_payload(payload, g.sync_peer_features)
         plan = plan_merge(db, user, payload, side="server",
                           offset_seconds=hub_offset,
                           allow_mass_delete=bool(body.get("allow_mass_delete", False)))

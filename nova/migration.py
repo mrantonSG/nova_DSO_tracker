@@ -25,7 +25,7 @@ from nova.helpers import (
     get_db, normalize_object_name, _atomic_write_yaml,
     _read_yaml, discover_catalog_packs,
     _compute_rig_metrics_from_components, dither_display,
-    resolve_default_location_name,
+    resolve_default_location_name, normalize_exposure_plan_value,
 )
 from nova.models import (
     DbUser, Location, HorizonPoint, AstroObject,
@@ -1151,6 +1151,9 @@ def _migrate_journal(db, user: DbUser, journal_yaml: dict, saved_rig_uids=None, 
                     "final_image_file": p.get("final_image_file"),
                     "goals": p.get("goals"),
                     "status": p.get("status", "In Progress"),
+                    # Absent in files from before the plan existed: None, and an
+                    # update skips None, so an old file keeps the current plan.
+                    "exposure_plan": normalize_exposure_plan_value(p.get("exposure_plan")),
                 }
 
                 if existing_project and existing_project.user_id != user.id:
@@ -1634,6 +1637,7 @@ def export_user_data(db, user: DbUser) -> tuple[dict, dict, dict]:
             "framing_notes": p.framing_notes,
             "processing_notes": p.processing_notes,
             "final_image_file": p.final_image_file,
+            "exposure_plan": p.exposure_plan,
         }
         for p in db_projects
     ]

@@ -1108,6 +1108,180 @@ def backfill_integration_minutes(db, *, dry_run=True, user_id=None):
             "no_subs": no_subs, "filled": len(fillable)}
 
 
+# --- Usable subs and project exposure plans ----------------------------------
+#
+# A session's usable-sub counts are extra keys inside custom_filter_data, next
+# to the custom filters' own subs/exposure keys:
+#   light_usable            the main light subs (OSC)
+#   filter_<K>_usable       a fixed filter (L, R, G, B, Ha, OIII, SII)
+#   filter_<custom>_usable  a custom filter, by its filter_key
+# None of them ends in "_subs", so compute_integration_minutes (captured time)
+# and every older reader of the column skip them, and an older instance passes
+# them through untouched. A missing key means "not sorted yet" (every taken sub
+# counts as usable); 0 means none were usable.
+LIGHT_USABLE_KEY = "light_usable"
+
+# A project's exposure_plan is JSON text {filter key: target minutes}. Keys are
+# the fixed filter names, a custom filter's filter_key, or "osc:" + the
+# normalised name of an OSC session's main-light filter.
+PLAN_OSC_PREFIX = "osc:"
+PLAN_FORM_PREFIX = "plan_target_"
+PLAN_MAX_HOURS = 100000
+# Matches every key core.add_custom_filter can create: "custom_" + a slug of
+# [a-z0-9_] cut to 40 chars. The slug is empty when the label has no a-z/0-9
+# at all (e.g. an all-CJK label), so "custom_" alone is a real key.
+_CUSTOM_PLAN_KEY = re.compile(r"^custom_[a-z0-9_]{0,40}$")
+
+
+def usable_key(filter_key):
+    """The custom_filter_data key holding a filter's usable-sub count."""
+    return f"filter_{filter_key}_usable"
+
+
+def usable_form_keys(custom_filter_keys=()):
+    """Every usable-subs key (and form field name): main light, the fixed
+    filters, then the given custom filter keys."""
+    return ([LIGHT_USABLE_KEY] + [usable_key(k) for k in FIXED_FILTER_KEYS]
+            + [usable_key(k) for k in custom_filter_keys])
+
+
+def parse_usable(value):
+    """A submitted or stored usable-sub count as an int >= 0, else None."""
+    if isinstance(value, bool):
+        return None
+    number = safe_int(value)
+    return number if number is not None and number >= 0 else None
+
+
+def apply_usable_fields(custom_data, form, custom_filter_keys):
+    """Write the usable-subs fields of `form` into `custom_data` (a dict).
+
+    Only submitted fields are touched: a field the form does not carry leaves
+    its key as it is, and a submitted empty, negative or non-numeric value
+    removes the key (= not sorted). Returns `custom_data`.
+    """
+    for key in usable_form_keys(custom_filter_keys):
+        if key not in form:
+            continue
+        value = parse_usable(form.get(key))
+        if value is None:
+            custom_data.pop(key, None)
+        else:
+            custom_data[key] = value
+    return custom_data
+
+
+def _alnum_casefold(text):
+    return "".join(ch for ch in (text or "").casefold() if ch.isalnum())
+
+
+def osc_filter_plan_key(name):
+    """The plan key of an OSC session's main-light filter: "osc:" + the name
+    casefolded with only letters and digits kept, so "L-Extreme" and
+    "l extreme" are both "osc:lextreme". A blank name is "Light"."""
+    text = (name or "").strip() or "Light"
+    return PLAN_OSC_PREFIX + (_alnum_casefold(text) or "light")
+
+
+def normalize_plan_key(key):
+    """A plan key in canonical form, or None when it names no filter."""
+    if not isinstance(key, str):
+        return None
+    key = key.strip()
+    if key in FIXED_FILTER_KEYS:
+        return key
+    if key.startswith(PLAN_OSC_PREFIX):
+        rest = _alnum_casefold(key[len(PLAN_OSC_PREFIX):])
+        return PLAN_OSC_PREFIX + rest if rest else None
+    if _CUSTOM_PLAN_KEY.match(key):
+        return key
+    return None
+
+
+def parse_exposure_plan(raw):
+    """A project's exposure_plan as {filter key: target minutes > 0}.
+
+    Accepts the stored JSON text or an already-parsed dict. Anything
+    unreadable, and any entry that is not a known key with a positive whole
+    number of minutes, is left out.
+    """
+    if not raw:
+        return {}
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (TypeError, ValueError):
+            return {}
+    if not isinstance(raw, dict):
+        return {}
+    plan = {}
+    for key, minutes in raw.items():
+        canonical = normalize_plan_key(key)
+        if canonical is None or isinstance(minutes, bool):
+            continue
+        value = safe_int(minutes)
+        if value is not None and value > 0:
+            plan[canonical] = value
+    return plan
+
+
+def dump_exposure_plan(plan):
+    """JSON text for projects.exposure_plan. An empty plan is "{}", not NULL:
+    in sync a NULL plan means "this side never had one" and is never sent
+    over a value, while "{}" is a real, cleared plan."""
+    return json.dumps({k: int(v) for k, v in plan.items()}, sort_keys=True)
+
+
+def normalize_exposure_plan_value(raw):
+    """A plan value from an outside source (a YAML file) as stored JSON text,
+    or None when there is no readable plan."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(raw, dict):
+        return None
+    return dump_exposure_plan(parse_exposure_plan(raw))
+
+
+def plan_hours_to_minutes(value):
+    """A submitted target in hours (decimals allowed) as whole minutes > 0,
+    else None (empty, zero, negative, non-numeric or absurdly large)."""
+    hours = safe_float(value)
+    if hours is None or not isfinite(hours) or hours <= 0 or hours > PLAN_MAX_HOURS:
+        return None
+    minutes = int(round(hours * 60))
+    return minutes if minutes > 0 else None
+
+
+def exposure_plan_from_form(current_raw, form):
+    """The project's new exposure_plan text after a form save.
+
+    Starts from the stored plan and applies every submitted
+    plan_target_<filter key> field (hours): a positive value sets the target,
+    empty or 0 removes it. Fields the form does not carry leave their targets
+    alone. A project that had no plan (NULL) and still has none stays NULL.
+    """
+    plan = parse_exposure_plan(current_raw)
+    for field in form:
+        if not field.startswith(PLAN_FORM_PREFIX):
+            continue
+        key = normalize_plan_key(field[len(PLAN_FORM_PREFIX):])
+        if key is None:
+            continue
+        minutes = plan_hours_to_minutes(form.get(field))
+        if minutes is None:
+            plan.pop(key, None)
+        else:
+            plan[key] = minutes
+    if not plan and current_raw is None:
+        return None
+    return dump_exposure_plan(plan)
+
+
 def convert_to_native_python(val):
     """Converts a NumPy data type to a native Python type if necessary."""
     if isinstance(val, np.generic):

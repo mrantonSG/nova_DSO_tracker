@@ -7,9 +7,10 @@ Routes for project management: detail view, report page, and deletion.
 # =============================================================================
 # Standard Library Imports
 # =============================================================================
+import math
 import os
 import traceback
-from datetime import datetime
+from datetime import date, datetime
 
 # =============================================================================
 # Third-Party Imports
@@ -35,7 +36,9 @@ from nova.models import (
 from nova.record_links import sync_project_link
 from nova.helpers import (
     get_db, load_full_astro_context, read_log_content, invalidate_object_caches,
-    is_safe_redirect_target, safe_int, remove_thumbnail, DeferredWrites
+    is_safe_redirect_target, safe_int, remove_thumbnail, DeferredWrites,
+    FIXED_FILTER_KEYS, LIGHT_USABLE_KEY, PLAN_OSC_PREFIX, exposure_plan_from_form,
+    osc_filter_plan_key, parse_exposure_plan, usable_key,
 )
 from nova.sync_tracking import mark_file_changed
 from nova.analytics import record_event
@@ -137,6 +140,11 @@ def project_detail(project_id):
             project.framing_notes = request.form.get('framing_notes')
             project.processing_notes = request.form.get('processing_notes')
 
+            # Exposure plan: only a form that carries the plan editor sends the
+            # marker, so a save from the other project form never touches it.
+            if request.form.get('exposure_plan_present') == '1':
+                project.exposure_plan = exposure_plan_from_form(project.exposure_plan, request.form)
+
             # Finalize image file update
             if new_filename:
                 project.final_image_file = new_filename
@@ -175,110 +183,228 @@ def project_detail(project_id):
         return redirect(url_for('core.index'))
 
 
-def _build_project_exposure_summary(sessions):
+def _build_project_exposure_summary(sessions, exposure_plan=None, user_id=None):
     """
     Aggregate per-filter exposure totals across all sessions in a project.
     Returns a dict with keys:
-      'filters': list of dicts {name, subs, exposure_sec, total_sec, mixed_duration}
-                 ordered: L, R, G, B, Ha, OIII, SII, then custom filters alpha-sorted
+      'filters': list of dicts {key, name, subs, exposure_sec, total_sec, mixed_duration}
+                 ordered: L, R, G, B, Ha, OIII, SII, then the others by name
       'grand_total_sec': int
-      'has_simple_mode': bool (True if any session used simple/free-text mode)
+      'status': the plan-vs-usable view (see _exposure_status)
+
+    Filters are grouped by filter key, not by display name: a fixed filter by
+    its name ("Ha"), a custom filter by its filter_key, and an OSC session's
+    main light by "osc:" + its normalised filter name. A custom filter or an
+    OSC filter that happens to be called "Ha" is therefore its own row.
+
+    `exposure_plan` is the project's stored plan (JSON text or dict); `user_id`
+    lets a plan-only custom filter (no sessions yet) find its label.
     """
     import json as _json
 
-    BUILTIN_FILTERS = ['L', 'R', 'G', 'B', 'Ha', 'OIII', 'SII']
-
-    # {filter_name: {subs: int, total_sec: int, durations: set()}}
+    # {filter key: {label, subs, total_sec, durations, usable_subs, usable_sec,
+    #               rejected_subs, latest_exp}}
     agg = {}
 
     # Custom filter labels, loaded once for all sessions: {(user_id, filter_key): label}
     user_ids = {s.user_id for s in sessions}
+    if user_id is not None:
+        user_ids.add(user_id)
     custom_labels = {}
     if user_ids:
         for cf in get_db().query(UserCustomFilter).filter(UserCustomFilter.user_id.in_(user_ids)).all():
             custom_labels[(cf.user_id, cf.filter_key)] = cf.filter_label
 
-    def _custom_label(user_id, filter_key):
-        label = custom_labels.get((user_id, filter_key))
+    def _custom_label(owner_id, filter_key):
+        label = custom_labels.get((owner_id, filter_key))
         if label:
             return label
         # Definition deleted: derive a readable label from the key ("custom_nb_ii" -> "nb ii")
         base = filter_key[len('custom_'):] if filter_key.startswith('custom_') else filter_key
         return base.replace('_', ' ')
 
-    def _add(name, subs, exp_sec):
-        if not subs:
-            return
-        if name not in agg:
-            agg[name] = {'subs': 0, 'total_sec': 0, 'durations': set()}
-        agg[name]['subs'] += subs
-        agg[name]['total_sec'] += subs * (exp_sec or 0)
-        if exp_sec:
-            agg[name]['durations'].add(exp_sec)
+    unsorted_sessions = 0
 
-    for s in sessions:
-        # Built-in monochrome filters
-        for key in BUILTIN_FILTERS:
-            subs = getattr(s, f'filter_{key}_subs', None)
-            exp_sec = getattr(s, f'filter_{key}_exposure_sec', None)
-            _add(key, subs, exp_sec)
+    def _add(key, label, subs, exp_sec, usable_raw):
+        """One filter of one session. Returns True when it has subs but no
+        usable count (an unsorted entry)."""
+        if not subs or subs < 0:
+            return False
+        if key not in agg:
+            agg[key] = {'label': label, 'subs': 0, 'total_sec': 0, 'durations': set(),
+                        'usable_subs': 0, 'usable_sec': 0, 'rejected_subs': 0,
+                        'latest_exp': None}
+        d = agg[key]
+        exp = exp_sec if exp_sec and exp_sec > 0 else 0
+        d['subs'] += subs
+        d['total_sec'] += subs * exp
+        if exp:
+            d['durations'].add(exp)
+            # Sessions are walked oldest first, so the last one wins.
+            d['latest_exp'] = exp
+        # Missing or unreadable = not sorted; a stored value is clamped to 0..subs.
+        usable = None if isinstance(usable_raw, bool) else safe_int(usable_raw)
+        if usable is None:
+            d['usable_subs'] += subs
+            d['usable_sec'] += subs * exp
+            return True
+        usable = max(0, min(usable, subs))
+        d['usable_subs'] += usable
+        d['usable_sec'] += usable * exp
+        d['rejected_subs'] += subs - usable
+        return False
 
-        # Custom filters (JSON column, stored flat:
-        # {"filter_<key>_subs": n, "filter_<key>_exposure_sec": sec})
+    # Oldest first: the latest exposure per filter is the last one seen, and an
+    # OSC filter's display label is its earliest spelling.
+    def _when(s):
+        return (getattr(s, 'date_utc', None) or date.min, getattr(s, 'id', None) or 0)
+
+    for s in sorted(sessions, key=_when):
+        custom = None
         raw = getattr(s, 'custom_filter_data', None)
         if raw:
             try:
                 custom = _json.loads(raw)
             except (ValueError, TypeError):
                 custom = None
-            if isinstance(custom, dict):
-                for data_key, subs_val in custom.items():
-                    if not (data_key.startswith('filter_') and data_key.endswith('_subs')):
-                        continue
-                    filter_key = data_key[len('filter_'):-len('_subs')]
-                    if not filter_key:
-                        continue
-                    _add(_custom_label(s.user_id, filter_key),
-                         safe_int(subs_val),
-                         safe_int(custom.get(f'filter_{filter_key}_exposure_sec')))
+        if not isinstance(custom, dict):
+            custom = {}
 
-        # Simple mode sessions — use filter_used_session as the key
-        simple_subs = getattr(s, 'number_of_subs_light', None)
+        unsorted = False
+        # Built-in monochrome filters
+        for key in FIXED_FILTER_KEYS:
+            subs = safe_int(getattr(s, f'filter_{key}_subs', None))
+            exp_sec = safe_int(getattr(s, f'filter_{key}_exposure_sec', None))
+            unsorted |= _add(key, key, subs, exp_sec, custom.get(usable_key(key)))
+
+        # Custom filters (stored flat: {"filter_<key>_subs": n, "filter_<key>_exposure_sec": sec})
+        for data_key, subs_val in custom.items():
+            if not (data_key.startswith('filter_') and data_key.endswith('_subs')):
+                continue
+            filter_key = data_key[len('filter_'):-len('_subs')]
+            if not filter_key:
+                continue
+            unsorted |= _add(filter_key, _custom_label(s.user_id, filter_key),
+                             safe_int(subs_val),
+                             safe_int(custom.get(f'filter_{filter_key}_exposure_sec')),
+                             custom.get(usable_key(filter_key)))
+
+        # Simple mode (OSC) sessions: grouped by the normalised filter name
+        simple_subs = safe_int(getattr(s, 'number_of_subs_light', None))
         if simple_subs:
-            simple_filter = (getattr(s, 'filter_used_session', None) or 'Light').strip()
-            simple_exp = getattr(s, 'exposure_time_per_sub_sec', None)
-            _add(simple_filter, simple_subs, simple_exp)
+            simple_label = (getattr(s, 'filter_used_session', None) or '').strip() or 'Light'
+            unsorted |= _add(osc_filter_plan_key(simple_label), simple_label, simple_subs,
+                             safe_int(getattr(s, 'exposure_time_per_sub_sec', None)),
+                             custom.get(LIGHT_USABLE_KEY))
+
+        if unsorted:
+            unsorted_sessions += 1
+
+    def _order(keys, label_of):
+        fixed = [k for k in FIXED_FILTER_KEYS if k in keys]
+        rest = sorted((k for k in keys if k not in FIXED_FILTER_KEYS),
+                      key=lambda k: (label_of(k).casefold(), k))
+        return fixed + rest
 
     # Build ordered output list
     filters_out = []
-    seen = set()
-    for key in BUILTIN_FILTERS:
-        if key in agg:
-            d = agg[key]
-            filters_out.append({
-                'name': key,
-                'subs': d['subs'],
-                'total_sec': d['total_sec'],
-                'mixed_duration': len(d['durations']) > 1,
-                'exposure_sec': next(iter(d['durations'])) if len(d['durations']) == 1 else None,
-            })
-            seen.add(key)
-    for key in sorted(agg.keys()):
-        if key not in seen:
-            d = agg[key]
-            filters_out.append({
-                'name': key,
-                'subs': d['subs'],
-                'total_sec': d['total_sec'],
-                'mixed_duration': len(d['durations']) > 1,
-                'exposure_sec': next(iter(d['durations'])) if len(d['durations']) == 1 else None,
-            })
+    for key in _order(set(agg), lambda k: agg[k]['label']):
+        d = agg[key]
+        filters_out.append({
+            'key': key,
+            'name': d['label'],
+            'subs': d['subs'],
+            'total_sec': d['total_sec'],
+            'mixed_duration': len(d['durations']) > 1,
+            'exposure_sec': next(iter(d['durations'])) if len(d['durations']) == 1 else None,
+        })
 
     grand_total = sum(f['total_sec'] for f in filters_out)
+
+    plan = parse_exposure_plan(exposure_plan)
+
+    def _plan_label(key):
+        if key in agg:
+            return agg[key]['label']
+        if key.startswith(PLAN_OSC_PREFIX):
+            return key[len(PLAN_OSC_PREFIX):]
+        if key in FIXED_FILTER_KEYS:
+            return key
+        owner = user_id if user_id is not None else next(iter(user_ids), None)
+        return _custom_label(owner, key)
 
     return {
         'filters': filters_out,
         'grand_total_sec': grand_total,
+        'status': _exposure_status(agg, plan, unsorted_sessions, grand_total,
+                                   _order(set(agg) | set(plan), _plan_label), _plan_label),
+    }
+
+
+def _exposure_status(agg, plan, unsorted_sessions, grand_total_sec, ordered_keys, label_of):
+    """The plan-vs-usable view of a project, per filter key and in total.
+
+    Per filter: captured and usable minutes (an unsorted entry counts all its
+    subs as usable), the target, the minutes still needed and the subs still
+    needed at the exposure of the latest session for that filter (None when no
+    exposure is known). Totals: usable counts per filter only up to its target.
+    """
+    def _min(seconds):
+        return round(seconds / 60.0, 1)
+
+    filters = []
+    total_target = 0
+    total_capped_sec = 0
+    total_remaining_sec = 0
+    for key in ordered_keys:
+        d = agg.get(key)
+        captured_sec = d['total_sec'] if d else 0
+        usable_sec = d['usable_sec'] if d else 0
+        latest_exp = d['latest_exp'] if d else None
+        target = plan.get(key)
+        remaining_sec = None
+        subs_needed = None
+        progress = None
+        if target:
+            target_sec = target * 60
+            remaining_sec = max(0, target_sec - usable_sec)
+            total_target += target
+            total_capped_sec += min(usable_sec, target_sec)
+            total_remaining_sec += remaining_sec
+            progress = round(min(100.0, usable_sec * 100.0 / target_sec), 1)
+            if remaining_sec == 0:
+                subs_needed = 0
+            elif latest_exp:
+                subs_needed = math.ceil(remaining_sec / latest_exp)
+        filters.append({
+            'key': key,
+            'name': label_of(key),
+            'subs': d['subs'] if d else 0,
+            'usable_subs': d['usable_subs'] if d else 0,
+            'rejected_subs': d['rejected_subs'] if d else 0,
+            'captured_min': _min(captured_sec),
+            'usable_min': _min(usable_sec),
+            'target_min': target,
+            'remaining_min': _min(remaining_sec) if remaining_sec is not None else None,
+            'latest_exposure_sec': latest_exp,
+            'subs_needed': subs_needed,
+            'progress_pct': progress,
+        })
+
+    return {
+        'filters': filters,
+        'has_plan': bool(plan),
+        'totals': {
+            'target_min': total_target,
+            'usable_capped_min': _min(total_capped_sec),
+            'usable_min': _min(sum(d['usable_sec'] for d in agg.values())),
+            'remaining_min': _min(total_remaining_sec),
+            'percent': (round(total_capped_sec * 100.0 / (total_target * 60), 1)
+                        if total_target else None),
+            'captured_min': _min(grand_total_sec),
+            'rejected_subs': sum(d['rejected_subs'] for d in agg.values()),
+            'unsorted_sessions': unsorted_sessions,
+        },
     }
 
 
@@ -374,7 +500,8 @@ def show_project_report_page(project_id):
     logo_url = url_for('static', filename='nova-icon-transparent.png', _external=True)
 
     # 7. Exposure Summary
-    exposure_summary = _build_project_exposure_summary(sessions)
+    exposure_summary = _build_project_exposure_summary(
+        sessions, exposure_plan=project.exposure_plan, user_id=g.db_user.id)
 
     record_event('pdf_report_generated')
     return render_template(

@@ -44,6 +44,9 @@ logger = logging.getLogger(__name__)
 # carries it; a mismatch is refused before anything else happens.
 PROTOCOL_VERSION = 1
 PROTOCOL_HEADER = "X-Nova-Sync-Protocol"
+# The optional features a client supports (comma-separated, see
+# sync_engine.SYNC_FEATURES). The hub names its own in the /hello body.
+FEATURES_HEADER = "X-Nova-Sync-Features"
 AUTH_HEADER = "Authorization"
 BEARER_PREFIX = "Bearer "
 

@@ -45,7 +45,7 @@ from nova.record_links import (
 from nova.helpers import (
     get_db, allowed_file, safe_float, safe_int,
     save_log_to_filesystem, read_log_content, dither_display,
-    remove_thumbnail, write_file_atomic, DeferredWrites,
+    remove_thumbnail, write_file_atomic, DeferredWrites, apply_usable_fields,
     # Moved from nova.__init__ for clean imports
     load_full_astro_context, generate_session_id,
     _compute_rig_metrics_from_components, get_ra_dec, invalidate_object_caches,
@@ -268,12 +268,17 @@ def journal_add():
 
             # --- Custom filter data (user-defined filters stored as JSON) ---
             custom_data = {}
-            for cf in db.query(UserCustomFilter).filter_by(user_id=user.id).all():
+            custom_filter_defs = db.query(UserCustomFilter).filter_by(user_id=user.id).all()
+            for cf in custom_filter_defs:
                 subs = safe_int(request.form.get(f'filter_{cf.filter_key}_subs'))
                 exp = safe_int(request.form.get(f'filter_{cf.filter_key}_exposure_sec'))
                 if subs is not None or exp is not None:
                     custom_data[f'filter_{cf.filter_key}_subs'] = subs
                     custom_data[f'filter_{cf.filter_key}_exposure_sec'] = exp
+            # Usable-sub counts ride in the same JSON ("..._usable" keys, never
+            # "..._subs", so the integration total below ignores them).
+            apply_usable_fields(custom_data, request.form,
+                                [cf.filter_key for cf in custom_filter_defs])
             new_session.custom_filter_data = json.dumps(custom_data) if custom_data else None
 
             # --- Total exposure calculation (light frames + fixed + custom filters) ---
@@ -635,7 +640,8 @@ def journal_edit(session_id):
             # Start from stored data so values for filters whose definition was deleted
             # survive a re-save; only filters submitted in the form are updated.
             custom_data = json.loads(session_to_edit.custom_filter_data) if session_to_edit.custom_filter_data else {}
-            for cf in db.query(UserCustomFilter).filter_by(user_id=user.id).all():
+            custom_filter_defs = db.query(UserCustomFilter).filter_by(user_id=user.id).all()
+            for cf in custom_filter_defs:
                 subs_key = f'filter_{cf.filter_key}_subs'
                 exp_key = f'filter_{cf.filter_key}_exposure_sec'
                 if subs_key not in request.form and exp_key not in request.form:
@@ -648,6 +654,10 @@ def journal_edit(session_id):
                 else:
                     custom_data.pop(subs_key, None)
                     custom_data.pop(exp_key, None)
+            # Usable-sub counts: same rule, only submitted fields change, and a
+            # submitted empty field removes the key (= not sorted).
+            apply_usable_fields(custom_data, request.form,
+                                [cf.filter_key for cf in custom_filter_defs])
             session_to_edit.custom_filter_data = json.dumps(custom_data) if custom_data else None
     
             # Project logic (Multi-value safe)

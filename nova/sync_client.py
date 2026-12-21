@@ -23,9 +23,10 @@ from urllib.parse import urlsplit
 
 import requests
 
-from nova.sync_engine import PAYLOAD_FORMAT, PLAN_ORDER, Refusal, SyncRefused, parse_datetime
+from nova.sync_engine import (PAYLOAD_FORMAT, PLAN_ORDER, SYNC_FEATURES, Refusal, SyncRefused,
+                              gate_payload, parse_datetime, parse_features)
 from nova.sync_transport import (AUTH_HEADER, BEARER_PREFIX, CODE_PROTOCOL_MISMATCH,
-                                 PROTOCOL_HEADER, PROTOCOL_VERSION)
+                                 FEATURES_HEADER, PROTOCOL_HEADER, PROTOCOL_VERSION)
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,10 @@ class SyncClient:
         self.connect_timeout = connect_timeout
         self.read_timeout = read_timeout
         self._session = session or requests.Session()
+        # The hub's optional features, learned from hello() (or restored by a
+        # phase-2 job from its summary). Until then none: no gated column is
+        # sent, and none is accepted.
+        self.peer_features = frozenset()
 
     # -- plumbing --------------------------------------------------------------
 
@@ -147,6 +152,7 @@ class SyncClient:
         headers = {
             PROTOCOL_HEADER: str(self.protocol),
             AUTH_HEADER: BEARER_PREFIX + self.token,
+            FEATURES_HEADER: ",".join(SYNC_FEATURES),
         }
         if extra:
             headers.update(extra)
@@ -233,6 +239,7 @@ class SyncClient:
             raise SyncTransportError("hello carried no usable server_time")
         payload["_server_time"] = server_time
         payload["_clock_offset_seconds"] = measure_clock_offset(server_time, t0, t3)
+        self.peer_features = parse_features(payload.get("features"))
         return payload
 
     # -- pull ------------------------------------------------------------------
@@ -246,7 +253,7 @@ class SyncClient:
         payload = out.get("payload")
         if not isinstance(payload, dict):
             raise SyncTransportError("changes carried no payload")
-        return payload
+        return gate_payload(payload, self.peer_features)
 
     def snapshot_page(self, table: str, after_id: int = 0,
                       limit: int = 500) -> dict:
@@ -263,7 +270,8 @@ class SyncClient:
         """
         for _attempt in range(max_restarts + 1):
             try:
-                return self._assemble_snapshot(page_limit=page_limit)
+                return gate_payload(self._assemble_snapshot(page_limit=page_limit),
+                                    self.peer_features)
             except _TornSnapshot:
                 continue
         raise SyncTransportError("snapshot kept changing; server is busy")
@@ -347,6 +355,8 @@ class SyncClient:
 
     def push_plan(self, payload: dict, clock_offset_seconds: float,
                   allow_mass_delete: bool = False) -> dict:
+        # In place: the caller keeps (and phase 2 re-sends) what was sent.
+        gate_payload(payload, self.peer_features)
         return self._json("/api/sync/v1/push/plan", {
             "payload": payload,
             "clock_offset_seconds": float(clock_offset_seconds),

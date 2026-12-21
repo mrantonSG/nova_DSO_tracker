@@ -934,6 +934,10 @@ def _run_schema_patches(conn):
     if "status" not in colnames_projects:
         conn.exec_driver_sql("ALTER TABLE projects ADD COLUMN status VARCHAR(32) DEFAULT 'In Progress';")
         print("[DB PATCH] Added missing column projects.status")
+
+    if "exposure_plan" not in colnames_projects:
+        conn.exec_driver_sql("ALTER TABLE projects ADD COLUMN exposure_plan TEXT;")
+        print("[DB PATCH] Added missing column projects.exposure_plan")
     # --- End Project Model Patches ---
 
     # --- Structured Dither Fields Patches ---

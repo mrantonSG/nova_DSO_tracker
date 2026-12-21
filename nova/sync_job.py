@@ -80,7 +80,7 @@ from nova.sync_engine import (
     commit_staged_files, finish_placements, placement_guard, sweep_sync_leftovers,
     counter_rev, discard_staged, export_changes, file_slot_role, files_needed,
     file_source_path, missing_local_slots, move_replaced_files, natural_key,
-    parse_datetime, plan_download, plan_merge, pushed_watermark,
+    parse_datetime, parse_features, plan_download, plan_merge, pushed_watermark,
     record_pull_applied,
     record_push_accepted, shift, stage_file, staged_index, staging_dir, sync_lock,
     to_iso,
@@ -1289,6 +1289,8 @@ def _phase1_sync(db, user, start_token: str) -> None:
         push_payload.get("files") or {})
     summary = {
         "kind": "sync",
+        # The hub's features from this run's hello: phase 2 uses a fresh client.
+        "hub_features": sorted(client.peer_features),
         "push": push_summary,
         "pull": pull_plan.summary(),
         "up": {"created": _sum_counts(push_summary.get("created")),
@@ -1431,6 +1433,7 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
     backup_local(db, user)
     _touch(uid, start_token, phase=PHASE_BACKUP, progress=0.08, phase_label=PHASE_BACKUP)
     client = _client_for(db, user)
+    client.peer_features = parse_features(summary.get("hub_features"))
     offset = summary.get("offset_seconds", 0.0)
     rev_at_export = summary.get("rev_at_export", 0)
     server_cursor = _state_cursor(db, uid)

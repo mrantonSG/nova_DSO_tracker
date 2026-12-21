@@ -2252,7 +2252,7 @@ def graph_dashboard(object_name):
         selected_project_data_journal = None
         project_journal_html_fields = {}
         total_integration_str_journal = "0h 0m"
-        project_exposure_summary = {'filters': [], 'grand_total_sec': 0}
+        project_exposure_summary = {'filters': [], 'grand_total_sec': 0, 'status': None}
 
         # A: Handle Session Selection
         if requested_session_id:
@@ -2332,7 +2332,10 @@ def graph_dashboard(object_name):
                     JournalSession.user_id == user.id
                 ).order_by(JournalSession.date_utc.desc()).all()
 
-                project_exposure_summary = _build_project_exposure_summary(project_sessions_db)
+                project_exposure_summary = _build_project_exposure_summary(
+                    project_sessions_db,
+                    exposure_plan=selected_project_data_journal.exposure_plan,
+                    user_id=user.id)
 
         # (The rest of grouping logic is unchanged)
         all_projects_for_user = db.query(Project).filter_by(user_id=user.id).order_by(Project.name).all()
