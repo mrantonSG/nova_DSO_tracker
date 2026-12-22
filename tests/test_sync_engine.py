@@ -1765,7 +1765,7 @@ def test_the_watermark_never_passes_a_rev_the_sync_did_not_make(local, hub):
 def test_a_renamed_record_reaches_the_hub_on_the_next_push(local, hub):
     """(B) and (C) together: the local's own decision is above the watermark."""
     add_object(hub.db, hub.uid, "Veil")
-    add_object(local.db, local.uid, "Veil")
+    add_object(local.db, local.uid, "Veil", magnitude="7.0")    # newer, so it stays
     rev_at_export = local.rev()
     payload = export_changes(hub.db, hub.user, 0, side="server")
     plan = plan_merge(local.db, local.user, payload, side="local")

@@ -3784,10 +3784,34 @@ def _plan_object_collision(db, builder: _Builder, model: type, record: dict,
     # A local adopts the hub's identity: move its row, then repoint everything
     # that named it. The repoint runs now, not at the end, so a framing that
     # arrives later under the surviving UID is matched by identity.
+    #
+    # Only the identity is the hub's by right. The content follows newest-wins,
+    # as for any record both sides hold, and equal content sends nothing back.
     builder.remember(model, clash)
+    record, kept = _keep_note_images(builder, model, clash, record, values)
+    for column in RICH_TEXT_COLUMNS.get(model, ()) if builder.user is not None else ():
+        # The hub took this computer's note but does not have its image yet (a
+        # hub before 7.5.0 never asks for it here): keep the note and send it.
+        ours, _refs = canonicalize_text(db, builder.user, model, column,
+                                        getattr(clash, column), loser_uid,
+                                        builder.instance_path)
+        if _missing_note_digests(record.get(column), ours):
+            values[column] = ours
+            kept = True
+    incoming_at, local_at = values[KEY_CHANGED_AT], clash.sync_changed_at or datetime.min
+    same = _same_content(db, model, clash, values, builder.user, record,
+                         builder.instance_path)
+    newer_here = not same and local_at > incoming_at
+    if same or newer_here:
+        values = {"record_uid": winner_uid,
+                  KEY_CHANGED_AT: local_at if newer_here else incoming_at}
     builder.add(Action(
-        OP_UPDATE, model.__tablename__, loser_uid, True, {"record_uid": winner_uid},
+        # Named by the UID it arrived under only when its content is written:
+        # that is what makes _plan_files fetch the files it names.
+        OP_UPDATE, model.__tablename__, loser_uid if same or newer_here else winner_uid,
+        newer_here or kept, values,
         clash.id, _identity_values(model, clash), _row_links(model, clash),
+        keep_stamp=newer_here,
     ))
     builder.count_updated(model.__tablename__)
     builder.add(Action(OP_TOMBSTONE, model.__tablename__, loser_uid, True, {}))
@@ -3972,6 +3996,12 @@ def _plan_record(db, builder: _Builder, model: type, record: dict, index: dict,
     if unique_column and unique_column in values:
         wanted = str(values[unique_column] or "")
         holder = unique_index.get(model, {}).get(wanted)
+        if model is AstroObject and holder is not None:
+            # This payload renames the holder, so the sender has both: they are
+            # two objects, and the name is free once the rename is written.
+            action = builder.by_key.get((table, row_key(model, holder)))
+            if action is not None and action.values.get(unique_column, wanted) != wanted:
+                holder = None
         if holder is not None and row_key(model, holder) != key:
             if model is AstroObject:
                 _plan_object_collision(db, builder, model, record, values, key,
@@ -4331,7 +4361,8 @@ def _plan_files(db, builder: _Builder, payload, index: dict) -> None:
             if not isinstance(record, dict):
                 continue
             key = natural_key(model, record)
-            heal = builder.heal.get((table, key))
+            key = builder.remap.get(key, key)   # a unified object is written under
+            heal = builder.heal.get((table, key))           # the UID that survives
             is_written = (table, key) in written
             if not is_written and (table, key) not in deleted and heal is None:
                 continue
@@ -4559,7 +4590,13 @@ def plan_merge(db, user, payload, *, side: str, offset_seconds: float = 0.0,
     # retired UID arrive.
     records = payload.get("records") or {}
     for model in PLAN_ORDER:
-        for record in records.get(model.__tablename__) or []:
+        incoming = records.get(model.__tablename__) or []
+        if model is AstroObject:
+            # The objects already here first: a rename among them frees its old
+            # name before another object arrives under it (see _plan_record).
+            incoming = sorted(incoming, key=lambda r: isinstance(r, dict) and (
+                natural_key(model, r) not in index[model.__tablename__]))
+        for record in incoming:
             if isinstance(record, dict):
                 _plan_record(db, builder, model, record, index, unique_index,
                              plan.refusals)

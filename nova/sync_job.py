@@ -792,7 +792,8 @@ def _display_name(model: type, record: dict) -> str:
     return name or natural_key(model, record)
 
 
-def _both_sides_changed(push_payload: dict, pull_payload: dict, offset: float) -> list:
+def _both_sides_changed(push_payload: dict, pull_payload: dict, offset: float,
+                        unified=()) -> list:
     """Records changed on BOTH sides since the last sync, and whose copy stays.
 
     The push payload is everything this computer changed above its watermark,
@@ -806,8 +807,14 @@ def _both_sides_changed(push_payload: dict, pull_payload: dict, offset: float) -
     hub's file here, because the row is by then unchanged since the push; when
     the hub takes this computer's, there is nothing left to pull. ui_prefs is
     left out — its two blobs are merged key by key, so neither side loses.
+
+    `unified` is what the hub's push plan says about objects it holds under
+    another UID (deleted and added again, or added on both sides): the two
+    become one record, so they are compared as one, the UID aside.
     """
     out = []
+    hub_key = {u.get("loser"): u.get("winner") for u in unified or ()}
+    not_content = (KEY_CHANGED_AT, "record_uid")
     pulled = pull_payload.get("records") or {}
     for table, rows in (push_payload.get("records") or {}).items():
         model = TABLE_MODEL.get(table)
@@ -818,11 +825,12 @@ def _both_sides_changed(push_payload: dict, pull_payload: dict, offset: float) -
         for mine in rows or []:
             if not isinstance(mine, dict):
                 continue
-            other = theirs.get(natural_key(model, mine))
+            key = natural_key(model, mine)
+            other = theirs.get(hub_key.get(key, key))
             if other is None:
                 continue
-            if ({k: v for k, v in mine.items() if k != KEY_CHANGED_AT}
-                    == {k: mend(v) for k, v in other.items() if k != KEY_CHANGED_AT}):
+            if ({k: v for k, v in mine.items() if k not in not_content}
+                    == {k: mend(v) for k, v in other.items() if k not in not_content}):
                 continue
             try:
                 local_at = parse_datetime(mine.get(KEY_CHANGED_AT))
@@ -1349,7 +1357,8 @@ def _phase1_sync(db, user, start_token: str) -> None:
     # most the push_revs, which only remove rows the push just sent).
     pull_payload = client.changes(since_rev=int(state.server_cursor or 0),
                                   exclude_revs=[], with_files=True)
-    conflicts = _both_sides_changed({"records": own_changes}, pull_payload, offset)
+    unified = ((push_session or {}).get("plan") or {}).get("unified")
+    conflicts = _both_sides_changed({"records": own_changes}, pull_payload, offset, unified)
     named = {(c["table"], c["name"]) for c in conflicts}
     conflicts += [c for c in _gap_conflicts(gaps, offset)
                   if (c["table"], c["name"]) not in named]
