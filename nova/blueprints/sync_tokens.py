@@ -201,6 +201,17 @@ def blocked_message(entry: dict) -> str:
              'another account on the server.') % {"name": name}
 
 
+def renamed_message(entry: dict) -> str:
+    """The line for a record that got another name because its own was taken."""
+    names = {"old": (entry or {}).get("old") or "?", "new": (entry or {}).get("new") or "?"}
+    table = (entry or {}).get("table")
+    if table == "locations":
+        return _('Location "%(old)s" is now called "%(new)s": the name was used twice.') % names
+    if table == "rigs":
+        return _('Rig "%(old)s" is now called "%(new)s": the name was used twice.') % names
+    return _('Project "%(old)s" is now called "%(new)s": the name was used twice.') % names
+
+
 def held_file_message(entry: dict) -> str:
     """The line for a record a sync held: the server lost its file and this
     computer's copy may not be that file, so it was not used to restore it."""
@@ -243,6 +254,7 @@ def _sync_view(db, user):
     view["conflict_lines"] = [conflict_message(c) for c in summary.get("conflicts") or []]
     view["conflicts_more"] = int(summary.get("conflicts_more") or 0)
     view["blocked_lines"] = [blocked_message(b) for b in summary.get("blocked") or []]
+    view["renamed_lines"] = [renamed_message(r) for r in summary.get("renamed") or []]
     held = int(summary.get("held") or 0)
     view["held_line"] = ngettext(
         "%(num)d record will be held: its file is missing on the server.",
@@ -329,6 +341,8 @@ def _flash_completion_toast(user, sync_view) -> None:
                        "%(num)s files could not be restored", unrestored), 'warning')
     for entry in result.get("blocked") or []:
         flash(blocked_message(entry), 'warning')
+    for entry in result.get("renamed") or []:
+        flash(renamed_message(entry), 'warning')
     for entry in result.get("held_files") or []:
         flash(held_file_message(entry), 'warning')
     consume_toast(user.id, job.get("start_token"))

@@ -177,6 +177,9 @@
                 {% endif %}
               </ul>
             {% endif %}
+            {% for line in sync_view.renamed_lines %}
+              <p class="sync-warning">{{ line }}</p>
+            {% endfor %}
             {% for line in sync_view.blocked_lines %}
               <p class="sync-warning">{{ line }}</p>
             {% endfor %}

@@ -694,6 +694,21 @@ msgid ""
 "account on the server."
 msgstr "项目“%(name)s”未同步：其 ID 已被服务器上的另一个账户使用。"
 
+#: nova/blueprints/sync_tokens.py:209
+#, python-format
+msgid "Location \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr "地点“%(old)s”现在名为“%(new)s”：该名称被使用了两次。"
+
+#: nova/blueprints/sync_tokens.py:211
+#, python-format
+msgid "Rig \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr "设备“%(old)s”现在名为“%(new)s”：该名称被使用了两次。"
+
+#: nova/blueprints/sync_tokens.py:212
+#, python-format
+msgid "Project \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr "项目“%(old)s”现在名为“%(new)s”：该名称被使用了两次。"
+
 #: nova/blueprints/sync_tokens.py:211
 #, python-format
 msgid ""

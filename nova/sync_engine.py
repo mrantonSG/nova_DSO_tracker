@@ -483,7 +483,10 @@ TABLE_MODEL: dict[str, type] = {m.__tablename__: m for m in PLAN_ORDER}
 # advertise its feature: the hub in its /hello body, a client in the
 # X-Nova-Sync-Features header. Toward or from any other peer the column is left
 # out of the records, and a record without a column never writes it.
-SYNC_FEATURES: tuple[str, ...] = ("exposure_plan",)
+#
+# "name_changes" gates no column: it says that the peer can take a new record
+# back under another name (see _settle_names).
+SYNC_FEATURES: tuple[str, ...] = ("exposure_plan", "name_changes")
 FEATURE_COLUMNS: dict[str, tuple[tuple[type, str], ...]] = {
     "exposure_plan": ((Project, "exposure_plan"),),
 }
@@ -562,6 +565,10 @@ UNIQUE_KEY: dict[type, str] = {
     Project: "name",
     SavedFraming: "object_name",
 }
+
+# The models whose name is decided once, after every record is planned (see
+# _settle_names).
+SETTLED_NAMES: tuple[type, ...] = (Location, Project, Rig)
 
 # --- Link topology -----------------------------------------------------------
 
@@ -3283,6 +3290,14 @@ def free_name(taken: set, base: str) -> str:
     return f"{base} ({number})"
 
 
+def _plain_name(name: str) -> str:
+    """`name` without its " (n)", so a suffix never gets a suffix of its own.
+
+    Only 2 to 99 can be a suffix: the year in "M31 (2025)" is part of the name.
+    """
+    return re.sub(r"(?<=\S) \(([2-9]|[1-9][0-9])\)$", "", name)
+
+
 def _identity_values(model: type, row) -> dict:
     """The identity columns of `row`, as they stand before an apply."""
     out: dict[str, Any] = {}
@@ -3587,6 +3602,9 @@ class _Builder:
         # owed re-delivery on a hub (the placement is the hub's owed note's).
         # A heal is found from its placements. See _count_file_only.
         self.file_only: set = set()
+        # (table, key) of records this plan only gives another name: their
+        # content, and so their files, stay this side's.
+        self.name_only: set = set()
         self.actions: list[Action] = []
         self.by_key: dict[tuple[str, str], Action] = {}
         self.created: dict[str, int] = {}
@@ -4017,11 +4035,6 @@ def _plan_record(db, builder: _Builder, model: type, record: dict, index: dict,
                 ))
                 builder.deferred.append((table, key))
                 return
-            taken = builder.taken.setdefault(model, set())
-            fresh = free_name(taken, wanted)
-            builder.renames.append(Renamed(table, key, unique_column, wanted, fresh))
-            values[unique_column] = fresh
-            taken.add(fresh)
 
     builder.inserts.append((table, key))
     builder.add(Action(OP_INSERT, table, key, False, values))
@@ -4061,7 +4074,7 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
     # The same identity, but a unique value that now collides with another row:
     # rename the incoming value rather than break the merge.
     unique_column = UNIQUE_KEY.get(model)
-    if unique_column and unique_column in values:
+    if unique_column and unique_column in values and model not in SETTLED_NAMES:
         wanted = str(values[unique_column] or "")
         holder = unique_index.get(model, {}).get(wanted)
         if holder is not None and holder.id != existing.id:
@@ -4247,6 +4260,69 @@ def _plan_tombstone(db, builder: _Builder, tombstone: dict, index: dict,
     builder.add(Action(OP_TOMBSTONE, table, key, False, {}))
 
 
+def _settle_names(db, builder: _Builder, index: dict, tell_inserts: bool) -> None:
+    """Give two records that would end up with one name a name each.
+
+    Compared are the names as they will be after the apply, so a name this
+    payload frees (a rename, a delete) is free. The server's record keeps the
+    name: on a hub the row that has it, on a local the incoming record. The
+    other becomes "name (2)". This side decided that, so it travels - except a
+    new record's name to a client that cannot take it (`tell_inserts`).
+    """
+    ref_counts = _post_plan_reference_counts(db, builder.user_id, builder)
+    for model in SETTLED_NAMES:
+        table, column = model.__tablename__, UNIQUE_KEY[model]
+        rows = index[table]
+        now = {key: getattr(row, column) for key, row in rows.items()}
+        actions = {a.key: a for a in builder.actions
+                   if a.table == table and a.op in (OP_INSERT, OP_UPDATE)}
+        # A delete that something still points at will not happen (phase 4).
+        gone = {a.key for a in builder.actions if a.table == table
+                and a.op == OP_DELETE and not ref_counts.get((table, a.key), 0) > 0}
+        incoming = {key for key, a in actions.items() if column in a.values}
+        final = {key: name for key, name in now.items() if key not in gone}
+        final.update((key, actions[key].values[column]) for key in incoming)
+
+        def servers_first(key):
+            keeps = (now.get(key) == final[key] if builder.side == "server"
+                     else key in incoming)
+            return not keeps, key
+
+        owner: dict[str, str] = {}
+        losers = [key for key in sorted(final, key=servers_first)
+                  if final[key] is not None
+                  and owner.setdefault(final[key], key) != key]
+        for key in losers:
+            wanted, plain = final[key], _plain_name(final[key])
+            fresh = now.get(key)
+            if fresh is None or fresh in owner or _plain_name(fresh) != plain:
+                # Not the "(n)" it already has from an earlier sync.
+                number = 2
+                while (fresh := f"{plain} ({number})") in owner:
+                    number += 1
+            owner[fresh] = key
+            builder.renames.append(Renamed(table, key, column, wanted, fresh))
+            action = actions.get(key)
+            if action is None:
+                row = rows[key]
+                builder.remember(model, row)
+                builder.name_only.add((table, key))
+                builder.add(Action(OP_UPDATE, table, key, True, {column: fresh},
+                                   row.id, _identity_values(model, row),
+                                   _row_links(model, row)))
+                builder.count_updated(table)
+                continue
+            action.values[column] = fresh
+            action.keep_stamp = False
+            action.changed = action.changed or action.op == OP_UPDATE or tell_inserts
+        if builder.side == "local":
+            # Named by the hub in an earlier sync that did not finish here.
+            for key in sorted(incoming - set(losers)):
+                old, new = now.get(key), final[key]
+                if old and new != old == _plain_name(new) and old in owner:
+                    builder.renames.append(Renamed(table, key, column, old, new))
+
+
 def _plan_renames(db, builder: _Builder) -> None:
     """Repair the text copies of an identity that was renamed in place.
 
@@ -4323,7 +4399,7 @@ def _plan_files(db, builder: _Builder, payload, index: dict) -> None:
     Only the bytes that would change travel.
     """
     written = {(a.table, a.key) for a in builder.actions
-               if a.op in (OP_INSERT, OP_UPDATE)}
+               if a.op in (OP_INSERT, OP_UPDATE)} - builder.name_only
     # The existing row each update writes, so a slot can be compared with the
     # file this disk already holds for it. An insert has no file here yet.
     updated_rows = {(a.table, a.key): a.row_id for a in builder.actions
@@ -4521,7 +4597,7 @@ def _collect_orphans(db, builder: _Builder, index: dict, deleted: set) -> None:
 
 def plan_merge(db, user, payload, *, side: str, offset_seconds: float = 0.0,
                allow_mass_delete: bool = False,
-               instance_path: str = None) -> MergePlan:
+               instance_path: str = None, tell_inserts: bool = True) -> MergePlan:
     """Decide what an incoming payload does, without writing anything.
 
     The result is what apply_merge() executes, exactly, and what an Apply/Abort
@@ -4611,6 +4687,9 @@ def plan_merge(db, user, payload, *, side: str, offset_seconds: float = 0.0,
         if isinstance(tombstone, dict):
             _plan_tombstone(db, builder, tombstone, index, planned_keys,
                             plan.refusals)
+
+    # Phase 2b — one name each, now that every record is planned.
+    _settle_names(db, builder, index, tell_inserts)
 
     # Phase 3 — the text copies of a renamed identity.
     _plan_renames(db, builder)
@@ -4763,6 +4842,9 @@ def apply_merge(db, plan: MergePlan, *, user=None) -> MergeResult:
     if r_verbatim is not None:
         result.push_revs = [r_verbatim]
 
+    # 0. A name that changes hands comes off its old holder first.
+    parked = _park_names(conn, plan, user_id)
+
     # 1. Upserts, parents first.
     for table in _APPLY_ORDER:
         model = TABLE_MODEL[table]
@@ -4791,6 +4873,9 @@ def apply_merge(db, plan: MergePlan, *, user=None) -> MergeResult:
                 continue
             if table in _PARENT_TABLES and _grouped_reference_counts(
                     db, user_id, [(table, action.key)]).get((table, action.key)):
+                if (table, action.key) in parked:
+                    # It stays, but its name is given away: plan again.
+                    raise SyncRefused(Refusal(REFUSAL_PLAN_STALE, {"user_id": user_id}))
                 result.skipped_at_apply.append(
                     Resurrected(table, action.key, "still_referenced"))
                 continue
@@ -4818,6 +4903,30 @@ def apply_merge(db, plan: MergePlan, *, user=None) -> MergeResult:
     # Expire rather than leave a later read serving pre-merge values.
     db.expire_all()
     return result
+
+
+def _park_names(conn, plan: MergePlan, user_id: int) -> set:
+    """Take each name another record is about to get off the row that has it.
+
+    SQLite checks UNIQUE at every statement, so a swap would fail halfway. The
+    placeholder lives only inside the apply's transaction: the row's own update
+    or delete follows. Returns the (table, key)s.
+    """
+    parked = set()
+    for model in SETTLED_NAMES:
+        table, column = model.__tablename__, UNIQUE_KEY[model]
+        actions = [a for a in plan.actions if a.table == table]
+        getting = {a.values[column]: a.key for a in actions
+                   if a.op in (OP_INSERT, OP_UPDATE) and column in a.values}
+        for action in actions:
+            if (action.op in (OP_UPDATE, OP_DELETE)
+                    and getting.get(action.before.get(column), action.key) != action.key):
+                conn.execute(sa_update(model.__table__).where(
+                    model.__table__.c.id == action.row_id,
+                    model.__table__.c.user_id == user_id,
+                ).values({column: f"\x00{action.row_id}"}))
+                parked.add((table, action.key))
+    return parked
 
 
 def _write_row(db, conn, model: type, action: Action, rev: Optional[int],

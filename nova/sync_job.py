@@ -74,7 +74,8 @@ from nova.sync_engine import (
     REFUSAL_MASS_DELETE, REFUSAL_NOT_PAIRED, REFUSAL_PLAN_STALE,
     REFUSAL_STAMP_MISMATCH,
     REFUSAL_SERVER_UNTOUCHED, REFUSAL_SYNC_RUNNING,
-    REPLACED_DIRNAME, ROLE_NOTE_IMAGE, STAGING_DIRNAME, TABLE_MODEL, UNIQUE_KEY,
+    REPLACED_DIRNAME, ROLE_NOTE_IMAGE, SETTLED_NAMES, STAGING_DIRNAME, TABLE_MODEL,
+    UNIQUE_KEY,
     _FILE_SLOTS, _HEX64, _PARENT_TABLES, _role_ext_ok, _row_by_key,
     CommitReport, FileRef, MergeResult, Refusal, StagedFile, SyncRefused,
     add_gap_records, apply_download, apply_merge, check_sync_preconditions,
@@ -842,6 +843,18 @@ def _both_sides_changed(push_payload: dict, pull_payload: dict, offset: float,
     return out
 
 
+def _renamed(push_renames, pull_plan) -> list:
+    """The records that got another name because theirs was taken, once each:
+    the hub's push plan and this side's pull plan may both name one."""
+    out = {}
+    tables = {model.__tablename__ for model in SETTLED_NAMES}
+    for entry in [*(push_renames or []), *(r._asdict() for r in pull_plan.renames)]:
+        if entry.get("table") in tables:
+            out.setdefault((entry.get("table"), entry.get("key")),
+                           {k: entry.get(k) for k in ("table", "old", "new")})
+    return list(out.values())
+
+
 def _blocked(entries, side: str) -> list:
     """Blocked records as the page shows them: who refused (`side`) rides along."""
     out = []
@@ -1426,6 +1439,7 @@ def _phase1_sync(db, user, start_token: str) -> None:
         "held": len(_held_for_lost_file(pull_plan, pull_payload)),
         "blocked": (_blocked(push_summary.get("blocked"), "server")
                     + _blocked(pull_plan.blocked, "local")),
+        "renamed": _renamed(push_summary.get("renames"), pull_plan),
         "counter_rev": counter_rev(db, uid),
         "rev_at_export": rev_at_export,
         "offset_seconds": offset,
@@ -1693,7 +1707,9 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
                    "pending_files": unrestored,
                    "unrestored_files": unrestored,
                    "held_files": _held_for_lost_file(pull_plan, pull_payload, pushed=sent),
-                   "blocked": hub_blocked + _blocked(result.blocked, "local")},
+                   "blocked": hub_blocked + _blocked(result.blocked, "local"),
+                   "renamed": _renamed((hub_result.get("plan") or {}).get("renames"),
+                                       pull_plan)},
            toast_pending=True, toast_at=to_iso(utc_now()))
 
 

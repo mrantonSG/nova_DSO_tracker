@@ -746,6 +746,25 @@ msgstr ""
 "El proyecto «%(name)s» no se sincronizó: su ID ya lo usa otra cuenta en "
 "el servidor."
 
+#: nova/blueprints/sync_tokens.py:209
+#, python-format
+msgid "Location \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr ""
+"La ubicación «%(old)s» ahora se llama «%(new)s»: el nombre se usaba dos "
+"veces."
+
+#: nova/blueprints/sync_tokens.py:211
+#, python-format
+msgid "Rig \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr "El rig «%(old)s» ahora se llama «%(new)s»: el nombre se usaba dos veces."
+
+#: nova/blueprints/sync_tokens.py:212
+#, python-format
+msgid "Project \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr ""
+"El proyecto «%(old)s» ahora se llama «%(new)s»: el nombre se usaba dos "
+"veces."
+
 #: nova/blueprints/sync_tokens.py:211
 #, python-format
 msgid ""

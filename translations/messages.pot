@@ -693,6 +693,21 @@ msgid ""
 "account on the server."
 msgstr ""
 
+#: nova/blueprints/sync_tokens.py:209
+#, python-format
+msgid "Location \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr ""
+
+#: nova/blueprints/sync_tokens.py:211
+#, python-format
+msgid "Rig \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr ""
+
+#: nova/blueprints/sync_tokens.py:212
+#, python-format
+msgid "Project \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr ""
+
 #: nova/blueprints/sync_tokens.py:211
 #, python-format
 msgid ""

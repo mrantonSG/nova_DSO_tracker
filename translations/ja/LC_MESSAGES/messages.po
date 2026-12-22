@@ -696,6 +696,21 @@ msgid ""
 "account on the server."
 msgstr "プロジェクト「%(name)s」は同期されませんでした。その ID はサーバーの別のアカウントですでに使用されています。"
 
+#: nova/blueprints/sync_tokens.py:209
+#, python-format
+msgid "Location \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr "場所「%(old)s」の名前は「%(new)s」になりました。同じ名前が重複していたためです。"
+
+#: nova/blueprints/sync_tokens.py:211
+#, python-format
+msgid "Rig \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr "リグ「%(old)s」の名前は「%(new)s」になりました。同じ名前が重複していたためです。"
+
+#: nova/blueprints/sync_tokens.py:212
+#, python-format
+msgid "Project \"%(old)s\" is now called \"%(new)s\": the name was used twice."
+msgstr "プロジェクト「%(old)s」の名前は「%(new)s」になりました。同じ名前が重複していたためです。"
+
 #: nova/blueprints/sync_tokens.py:211
 #, python-format
 msgid ""

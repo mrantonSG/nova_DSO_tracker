@@ -446,7 +446,8 @@ def push_plan() -> Response:
         gate_payload(payload, g.sync_peer_features)
         plan = plan_merge(db, user, payload, side="server",
                           offset_seconds=hub_offset,
-                          allow_mass_delete=bool(body.get("allow_mass_delete", False)))
+                          allow_mass_delete=bool(body.get("allow_mass_delete", False)),
+                          tell_inserts="name_changes" in g.sync_peer_features)
         if plan.refused:
             return _refuse(plan.refusals)
 
@@ -649,7 +650,8 @@ def push_apply() -> Response:
 
         plan = plan_merge(db, user, session["payload"], side="server",
                           offset_seconds=session.get("hub_offset_seconds", 0.0),
-                          allow_mass_delete=session.get("allow_mass_delete", False))
+                          allow_mass_delete=session.get("allow_mass_delete", False),
+                          tell_inserts="name_changes" in g.sync_peer_features)
         if plan.refused:
             clear_push_session(user.id)
             return _refuse(plan.refusals)

@@ -81,8 +81,8 @@ def test_exposure_plan_is_a_classified_sync_column():
 
 
 def test_parse_features():
-    assert parse_features(["exposure_plan", "future_thing"]) == ALL
-    assert parse_features("exposure_plan, x") == ALL
+    assert parse_features(["exposure_plan", "name_changes", "future_thing"]) == ALL
+    assert parse_features("exposure_plan, name_changes, x") == ALL
     assert parse_features("") == NONE
     assert parse_features(None) == NONE
 
@@ -276,7 +276,7 @@ def _payload():
 def test_client_advertises_its_features_on_every_request():
     session = _Session(["exposure_plan"])
     SyncClient("https://hub.invalid", "tok", session=session).hello()
-    assert session.sent[0][1]["headers"][FEATURES_HEADER] == "exposure_plan"
+    assert session.sent[0][1]["headers"][FEATURES_HEADER] == "exposure_plan,name_changes"
 
 
 @pytest.mark.parametrize("hub_features,expected", [
@@ -310,7 +310,7 @@ class _StopAfterClient(Exception):
 
 
 @pytest.mark.parametrize("summary_features,expected", [
-    (["exposure_plan"], ALL),     # what phase 1 writes after a hello with the feature
+    (["exposure_plan", "name_changes"], ALL),     # what phase 1 writes after a hello with the feature
     ([], NONE),                   # hello without the feature (older hub)
     (None, NONE),                 # a summary from before this change: no key at all
 ])
