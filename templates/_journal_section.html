@@ -547,6 +547,7 @@
     .journal-container .session-history-table .group-hours {
         font-family: var(--font-mono, 'DM Mono', monospace);
         letter-spacing: 0.02em;
+        white-space: nowrap;                 /* "1.7 / 4.2 h" moves to the next line as one piece */
     }
     .journal-container .session-history-table th.project-header-clickable {
         cursor: pointer;
@@ -556,7 +557,7 @@
         background: var(--hover-bg) !important;
     }
 
-    /* Session row: date + location left, "320 min · 4★" right */
+    /* Session row: date + location left, "320 min · 4★" (sorted: "100 / 250 min · 2★") right */
     .journal-container .session-history-table tbody tr.clickable-session-row {
         display: flex;
         align-items: center;
@@ -2350,7 +2351,8 @@
                             {% endif %}
                         >
                             {% if group.is_project %}{% set project_total_h = (group.total_integration_time / 60) | round(1) %}
-                                {{ group.project_name }}{% if project_total_h > 0 %} · <span class="group-hours">{{ project_total_h }} h</span>{% endif %}
+                                {% set project_usable = project_usable_min.get(group.project_id) %}
+                                {{ group.project_name }}{% if project_total_h > 0 %} · {% if project_usable is number %}<span class="group-hours" title="{{ _('Usable / taken') }}">{{ (project_usable / 60) | round(1) }} / {{ project_total_h }} h</span>{% else %}<span class="group-hours">{{ project_total_h }} h</span>{% endif %}{% endif %}
                             {% else %}{{ group.project_name }}{% endif %}
                         </th>
                     </tr>
@@ -2361,7 +2363,9 @@
                             data-action="load-session"
                             data-url="{% if session_item.location_name %}{{ url_for('core.graph_dashboard', object_name=object_name, session_id=session_item.id, location=session_item.location_name, tab='journal') }}{% else %}{{ url_for('core.graph_dashboard', object_name=object_name, session_id=session_item.id, location=header_location_name, tab='journal') }}{% endif %}">
                             <td class="col-date">{{ session_item.date_utc | date_eu | default("-", true) }}<span class="session-row-location">{{ session_item.location_name | default("-", true) }}</span></td>
-                            <td class="col-integ">{% set integ_min = session_item.calculated_integration_time_minutes %}{{ integ_min | round(0) | int if integ_min is number else '-' }} {{ _('min') }}</td>
+                            {% set integ_min = session_item.calculated_integration_time_minutes %}
+                            {% set usable_min = session_usable_min.get(session_item.id) %}
+                            <td class="col-integ"{% if usable_min is number and integ_min is number %} title="{{ _('Usable / taken') }}">{{ usable_min | round(0) | int }} / {% else %}>{% endif %}{{ integ_min | round(0) | int if integ_min is number else '-' }} {{ _('min') }}</td>
                             {% set rating = session_item.session_rating_subjective %}
                             <td class="col-rating">{%- if rating and rating | string | lower != 'none' -%}&nbsp;·&nbsp;{{ rating }}★{%- endif -%}</td>
                         </tr>

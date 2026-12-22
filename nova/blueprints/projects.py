@@ -7,6 +7,7 @@ Routes for project management: detail view, report page, and deletion.
 # =============================================================================
 # Standard Library Imports
 # =============================================================================
+import json
 import math
 import os
 import traceback
@@ -196,6 +197,72 @@ def _osc_filter_suggestions(db, user_id):
     return sorted(names.items(), key=lambda item: (item[1].casefold(), item[0]))
 
 
+def _session_exposures(session):
+    """Every filter of one session that has subs, as (plan key, OSC filter name
+    or None, subs, exposure seconds, usable subs).
+
+    The one place that reads the usable rules: usable is None when the filter is
+    not sorted yet (missing or unreadable: all its subs count), otherwise the
+    stored count clamped to 0..subs. Pure: no database access.
+    """
+    custom = None
+    raw = getattr(session, 'custom_filter_data', None)
+    if raw:
+        try:
+            custom = json.loads(raw)
+        except (ValueError, TypeError):
+            custom = None
+    if not isinstance(custom, dict):
+        custom = {}
+
+    entries = []
+
+    def _add(key, name, subs, exp_sec, usable_raw):
+        if not subs or subs < 0:
+            return
+        usable = None if isinstance(usable_raw, bool) else safe_int(usable_raw)
+        if usable is not None:
+            usable = max(0, min(usable, subs))
+        entries.append((key, name, subs, exp_sec if exp_sec and exp_sec > 0 else 0, usable))
+
+    # Built-in monochrome filters
+    for key in FIXED_FILTER_KEYS:
+        _add(key, None, safe_int(getattr(session, f'filter_{key}_subs', None)),
+             safe_int(getattr(session, f'filter_{key}_exposure_sec', None)),
+             custom.get(usable_key(key)))
+
+    # Custom filters (stored flat: {"filter_<key>_subs": n, "filter_<key>_exposure_sec": sec})
+    for data_key, subs_val in custom.items():
+        if not (data_key.startswith('filter_') and data_key.endswith('_subs')):
+            continue
+        filter_key = data_key[len('filter_'):-len('_subs')]
+        if not filter_key:
+            continue
+        _add(filter_key, None, safe_int(subs_val),
+             safe_int(custom.get(f'filter_{filter_key}_exposure_sec')),
+             custom.get(usable_key(filter_key)))
+
+    # Simple mode (OSC) sessions: grouped by the normalised filter name
+    simple_subs = safe_int(getattr(session, 'number_of_subs_light', None))
+    if simple_subs:
+        name = (getattr(session, 'filter_used_session', None) or '').strip() or 'Light'
+        _add(osc_filter_plan_key(name), name, simple_subs,
+             safe_int(getattr(session, 'exposure_time_per_sub_sec', None)),
+             custom.get(LIGHT_USABLE_KEY))
+
+    return entries
+
+
+def session_usable_minutes(session):
+    """Usable minutes of one session, by the plan-status rules. None when no
+    filter with exposure time has a usable count (nothing sorted yet)."""
+    entries = _session_exposures(session)
+    if not any(usable is not None and exp for _k, _n, _s, exp, usable in entries):
+        return None
+    return round(sum((subs if usable is None else usable) * exp
+                     for _k, _n, subs, exp, usable in entries) / 60.0, 1)
+
+
 def _build_project_exposure_summary(sessions, exposure_plan=None, user_id=None):
     """
     Aggregate per-filter exposure totals across all sessions in a project.
@@ -213,8 +280,6 @@ def _build_project_exposure_summary(sessions, exposure_plan=None, user_id=None):
     `exposure_plan` is the project's stored plan (JSON text or dict); `user_id`
     lets a plan-only custom filter (no sessions yet) find its label.
     """
-    import json as _json
-
     # {filter key: {label, subs, total_sec, durations, usable_subs, usable_sec,
     #               rejected_subs, latest_exp}}
     agg = {}
@@ -238,77 +303,33 @@ def _build_project_exposure_summary(sessions, exposure_plan=None, user_id=None):
 
     unsorted_sessions = 0
 
-    def _add(key, label, subs, exp_sec, usable_raw):
-        """One filter of one session. Returns True when it has subs but no
-        usable count (an unsorted entry)."""
-        if not subs or subs < 0:
-            return False
-        if key not in agg:
-            agg[key] = {'label': label, 'subs': 0, 'total_sec': 0, 'durations': set(),
-                        'usable_subs': 0, 'usable_sec': 0, 'rejected_subs': 0,
-                        'latest_exp': None}
-        d = agg[key]
-        exp = exp_sec if exp_sec and exp_sec > 0 else 0
-        d['subs'] += subs
-        d['total_sec'] += subs * exp
-        if exp:
-            d['durations'].add(exp)
-            # Sessions are walked oldest first, so the last one wins.
-            d['latest_exp'] = exp
-        # Missing or unreadable = not sorted; a stored value is clamped to 0..subs.
-        usable = None if isinstance(usable_raw, bool) else safe_int(usable_raw)
-        if usable is None:
-            d['usable_subs'] += subs
-            d['usable_sec'] += subs * exp
-            return True
-        usable = max(0, min(usable, subs))
-        d['usable_subs'] += usable
-        d['usable_sec'] += usable * exp
-        d['rejected_subs'] += subs - usable
-        return False
-
     # Oldest first: the latest exposure per filter is the last one seen, and an
     # OSC filter's display label is its earliest spelling.
     def _when(s):
         return (getattr(s, 'date_utc', None) or date.min, getattr(s, 'id', None) or 0)
 
     for s in sorted(sessions, key=_when):
-        custom = None
-        raw = getattr(s, 'custom_filter_data', None)
-        if raw:
-            try:
-                custom = _json.loads(raw)
-            except (ValueError, TypeError):
-                custom = None
-        if not isinstance(custom, dict):
-            custom = {}
-
         unsorted = False
-        # Built-in monochrome filters
-        for key in FIXED_FILTER_KEYS:
-            subs = safe_int(getattr(s, f'filter_{key}_subs', None))
-            exp_sec = safe_int(getattr(s, f'filter_{key}_exposure_sec', None))
-            unsorted |= _add(key, key, subs, exp_sec, custom.get(usable_key(key)))
-
-        # Custom filters (stored flat: {"filter_<key>_subs": n, "filter_<key>_exposure_sec": sec})
-        for data_key, subs_val in custom.items():
-            if not (data_key.startswith('filter_') and data_key.endswith('_subs')):
-                continue
-            filter_key = data_key[len('filter_'):-len('_subs')]
-            if not filter_key:
-                continue
-            unsorted |= _add(filter_key, _custom_label(s.user_id, filter_key),
-                             safe_int(subs_val),
-                             safe_int(custom.get(f'filter_{filter_key}_exposure_sec')),
-                             custom.get(usable_key(filter_key)))
-
-        # Simple mode (OSC) sessions: grouped by the normalised filter name
-        simple_subs = safe_int(getattr(s, 'number_of_subs_light', None))
-        if simple_subs:
-            simple_label = (getattr(s, 'filter_used_session', None) or '').strip() or 'Light'
-            unsorted |= _add(osc_filter_plan_key(simple_label), simple_label, simple_subs,
-                             safe_int(getattr(s, 'exposure_time_per_sub_sec', None)),
-                             custom.get(LIGHT_USABLE_KEY))
+        for key, osc_name, subs, exp, usable in _session_exposures(s):
+            if key not in agg:
+                agg[key] = {'label': osc_name or (key if key in FIXED_FILTER_KEYS
+                                                  else _custom_label(s.user_id, key)),
+                            'subs': 0, 'total_sec': 0, 'durations': set(),
+                            'usable_subs': 0, 'usable_sec': 0, 'rejected_subs': 0,
+                            'latest_exp': None}
+            d = agg[key]
+            d['subs'] += subs
+            d['total_sec'] += subs * exp
+            if exp:
+                d['durations'].add(exp)
+                # Sessions are walked oldest first, so the last one wins.
+                d['latest_exp'] = exp
+            if usable is None:
+                unsorted = True
+                usable = subs
+            d['usable_subs'] += usable
+            d['usable_sec'] += usable * exp
+            d['rejected_subs'] += subs - usable
 
         if unsorted:
             unsorted_sessions += 1

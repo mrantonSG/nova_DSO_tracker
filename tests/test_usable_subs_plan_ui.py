@@ -452,3 +452,128 @@ def test_done_is_dark_green_on_screen_only(client, db_session):
         assert len(re.findall(r'@media screen \{[^{}]*\[data-theme="dark"\] ' + re.escape(rule),
                               css)) == 1
         assert css.count(rule) == 1
+
+
+# =============================================================================
+# Session History list: usable / captured time
+# =============================================================================
+
+def _history(html):
+    """The sidebar as {date: "minutes · rating" text}, plus the raw list markup."""
+    block = _section(html, '<table class="session-history-table">', "</table>")
+    rows = {}
+    for row in re.findall(r'<tr class="clickable-session-row.*?</tr>', block, re.S):
+        day = re.search(r'<td class="col-date">([^<]*)<', row).group(1)
+        cells = re.findall(r'<td class="col-(?:integ|rating)"[^>]*>(.*?)</td>', row, re.S)
+        rows[day] = " ".join("".join(cells).replace("&nbsp;", " ").split())
+    return rows, block
+
+
+def _group_line(block, project_id):
+    th = re.search(r'<th\b[^>]*data-project-id="%s".*?</th>' % project_id, block, re.S).group(0)
+    return " ".join(re.sub(r"<[^>]+>", "", th).split())
+
+
+def test_history_list_minutes_and_project_line(client, db_session):
+    user = _user(db_session)
+    _custom_filter(db_session, user)
+    project = _project(db_session, user)
+    # Sorted, with a rating
+    _session(db_session, user, date(2026, 1, 1), project, {"filter_Ha_usable": 20},
+             filter_Ha_subs=50, filter_Ha_exposure_sec=300,
+             calculated_integration_time_minutes=250.0, session_rating_subjective=2)
+    # Unsorted: as before
+    _session(db_session, user, date(2026, 1, 2), project,
+             filter_R_subs=63, filter_R_exposure_sec=300,
+             calculated_integration_time_minutes=315.0, session_rating_subjective=1)
+    # 0 usable
+    _session(db_session, user, date(2026, 1, 3), project, {"light_usable": 0},
+             number_of_subs_light=10, exposure_time_per_sub_sec=60,
+             calculated_integration_time_minutes=10.0)
+    # Mixed: Ha sorted (10 of 20), OIII unsorted (all 10), custom above its subs (capped at 5)
+    _session(db_session, user, date(2026, 1, 4), project,
+             {"filter_Ha_usable": 10, "filter_custom_nb_subs": 5,
+              "filter_custom_nb_exposure_sec": 60, "filter_custom_nb_usable": 99},
+             filter_Ha_subs=20, filter_Ha_exposure_sec=60,
+             filter_OIII_subs=10, filter_OIII_exposure_sec=60,
+             calculated_integration_time_minutes=35.0)
+    # A usable value for a filter without subs sorts nothing
+    _session(db_session, user, date(2026, 1, 5), None, {"filter_L_usable": 3},
+             filter_Ha_subs=10, filter_Ha_exposure_sec=60,
+             calculated_integration_time_minutes=10.0)
+
+    rows, block = _history(_page(client, ""))
+    assert rows == {
+        "2026-01-01": "100 / 250 min · 2★",
+        "2026-01-02": "315 min · 1★",
+        "2026-01-03": "0 / 10 min",
+        "2026-01-04": "25 / 35 min",
+        "2026-01-05": "10 min",
+    }
+    # (100 + 315 + 0 + 25) / 60 of (250 + 315 + 10 + 35) / 60
+    assert _group_line(block, "ui-plan") == "Plan UI · 7.3 / 10.2 h"
+    # The three sorted rows and the project line
+    assert block.count('title="Usable / taken"') == 4
+
+
+def test_history_project_line_without_a_sorted_session(client, db_session):
+    user = _user(db_session)
+    project = _project(db_session, user)
+    _session(db_session, user, date(2026, 1, 1), project,
+             filter_Ha_subs=50, filter_Ha_exposure_sec=300,
+             calculated_integration_time_minutes=250.0)
+    _rows, block = _history(_page(client, ""))
+    assert _group_line(block, "ui-plan") == "Plan UI · 4.2 h"
+    assert "Usable / taken" not in block
+
+
+def test_history_list_is_the_same_after_an_ajax_session_switch(client, db_session):
+    """The switch fetches the session's page and swaps .session-detail-column only:
+    the list stays in place, and what the fetched page would show is the same."""
+    user = _user(db_session)
+    project = _project(db_session, user)
+    ids = [_session(db_session, user, date(2026, 1, n), project, {"filter_Ha_usable": n},
+                    filter_Ha_subs=50, filter_Ha_exposure_sec=300,
+                    calculated_integration_time_minutes=250.0).id for n in (1, 2)]
+    pages = [_page(client, f"session_id={i}") for i in ids]
+    lists = [_history(html) for html in pages]
+    assert lists[0][0] == lists[1][0] == {"2026-01-01": "5 / 250 min", "2026-01-02": "10 / 250 min"}
+    assert _group_line(lists[0][1], "ui-plan") == _group_line(lists[1][1], "ui-plan") == "Plan UI · 0.2 / 8.3 h"
+    for html in pages:
+        assert html.index("</table>", html.index("session-history-table\">")) < html.index('<div class="session-detail-column">')
+
+
+def test_history_usable_time_adds_no_query_and_no_json_key(client, db_session):
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+    user = _user(db_session)
+    seen = []
+
+    def _count(conn, cursor, statement, *args):
+        if "journal_sessions" in statement or "user_custom_filters" in statement:
+            seen.append(statement)
+
+    def _queries():
+        seen.clear()
+        _page(client, "")
+        return len(seen)
+
+    def _add(day, custom):
+        _session(db_session, user, day, None, custom, filter_Ha_subs=50,
+                 filter_Ha_exposure_sec=300, calculated_integration_time_minutes=250.0)
+
+    _add(date(2026, 1, 1), None)
+    _add(date(2026, 1, 2), None)
+    event.listen(Engine, "before_cursor_execute", _count)
+    try:
+        unsorted_count = _queries()
+        for s in db_session.query(JournalSession).all():
+            s.custom_filter_data = json.dumps({"filter_Ha_usable": 20})
+        db_session.commit()
+        assert _queries() == unsorted_count
+    finally:
+        event.remove(Engine, "before_cursor_execute", _count)
+
+    resp = client.get("/graph_dashboard/M42?tab=journal&format=json",
+                      headers={"Accept": "application/json"})
+    assert "usable_min" not in resp.get_data(as_text=True)

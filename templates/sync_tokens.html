@@ -108,23 +108,25 @@
         </div>
       {% elif sync_view.job and sync_view.job.phase == 'awaiting_confirmation' %}
         {% set s = sync_view.job.summary %}
+        {# The rows are grey boxes (.column li); config_form.css sets their padding to 2px 0. #}
+        {% set row_pad = 'padding: var(--space-2-5) var(--space-3);' %}
         <div class="sync-summary">
           {% if s.kind == 'download' %}
             <h3>{{ _('Download from server') }}</h3>
             <ul class="sync-summary-list">
-              <li class="sync-kv">
+              <li class="sync-kv" style="{{ row_pad }}">
                 <span class="sync-kv-label">{{ _('Server records') }}</span>
                 <span class="sync-kv-value">{{ s.server_counts.values() | sum }}</span>
               </li>
-              <li class="sync-kv">
+              <li class="sync-kv" style="{{ row_pad }}">
                 <span class="sync-kv-label">{{ _('Local records') }}</span>
                 <span class="sync-kv-value">{{ s.local_counts.values() | sum }}</span>
               </li>
-              <li class="sync-files">
+              <li class="sync-files" style="{{ row_pad }}">
                 {{ s.files.incoming }} {{ ngettext('file', 'files', s.files.incoming) }} · {{ s.files.bytes | filesizeformat }}
               </li>
               {% if s.files.replaced %}
-                <li class="sync-kv">
+                <li class="sync-kv" style="{{ row_pad }}">
                   <span class="sync-kv-label">{{ _('Files that will be moved aside') }}</span>
                   <span class="sync-kv-value">{{ s.files.replaced }}</span>
                 </li>
@@ -151,13 +153,13 @@
           {% else %}
             <h3>{{ _('Sync summary') }}</h3>
             <ul class="sync-summary-list">
-              <li class="sync-summary-row">
+              <li class="sync-summary-row" style="{{ row_pad }}">
                 {{ _('Up') }}:
                 {{ s.up.created }} {{ _('new') }} ·
                 {{ s.up.updated }} {{ _('changed') }} ·
                 {% if s.up.may_skip_deleted %}{{ _('up to %(n)s deleted', n=s.up.deleted) }}{% else %}{{ s.up.deleted }} {{ _('deleted') }}{% endif %}
               </li>
-              <li class="sync-summary-row">
+              <li class="sync-summary-row" style="{{ row_pad }}">
                 {{ _('Down') }}:
                 {{ s.down.created }} {{ _('new') }} ·
                 {{ s.down.updated }} {{ _('changed') }} ·
@@ -168,10 +170,10 @@
               <p class="sync-warning">{{ _('Changed on both sides') }}</p>
               <ul class="sync-summary-list">
                 {% for line in sync_view.conflict_lines %}
-                  <li class="sync-summary-row">{{ line }}</li>
+                  <li class="sync-summary-row" style="{{ row_pad }}">{{ line }}</li>
                 {% endfor %}
                 {% if sync_view.conflicts_more %}
-                  <li class="sync-summary-row">{{ _('and %(n)s more', n=sync_view.conflicts_more) }}</li>
+                  <li class="sync-summary-row" style="{{ row_pad }}">{{ _('and %(n)s more', n=sync_view.conflicts_more) }}</li>
                 {% endif %}
               </ul>
             {% endif %}

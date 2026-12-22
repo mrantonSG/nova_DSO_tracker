@@ -1574,6 +1574,10 @@ msgstr "Klicken, um die Projektdetails anzuzeigen"
 msgid "min"
 msgstr "min"
 
+#: templates/_journal_section.html:2355
+msgid "Usable / taken"
+msgstr "Verwendbar / aufgenommen"
+
 #: templates/_journal_section.html:2112
 msgid "Loading history..."
 msgstr "Verlauf wird geladen..."

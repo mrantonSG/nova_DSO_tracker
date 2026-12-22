@@ -30,7 +30,9 @@ from flask import (
 from flask_babel import gettext as _
 from flask_login import current_user, login_required, login_user, logout_user
 
-from nova.blueprints.projects import _build_project_exposure_summary, _osc_filter_suggestions
+from nova.blueprints.projects import (
+    _build_project_exposure_summary, _osc_filter_suggestions, session_usable_minutes,
+)
 
 # =============================================================================
 # Nova Package Imports (no circular import)
@@ -2587,6 +2589,22 @@ def graph_dashboard(object_name):
             })
 
         # --- 9. Render Template ---
+        # Usable minutes for the Session History list, only for sorted sessions. Kept
+        # out of the session dicts: the JSON response above serialises those.
+        session_usable_min = {}
+        for s in object_specific_sessions_db:
+            usable_min = session_usable_minutes(s)
+            if usable_min is not None:
+                session_usable_min[s.id] = usable_min
+        # Per project with a sorted session: an unsorted session counts in full.
+        project_usable_min = {
+            group['project_id']: sum(
+                session_usable_min.get(s['id'], s.get('calculated_integration_time_minutes') or 0)
+                for s in group['sessions'])
+            for group in grouped_sessions_for_template
+            if group['is_project'] and any(s['id'] in session_usable_min for s in group['sessions'])
+        }
+
         custom_filters_for_template = db.query(UserCustomFilter).filter_by(
             user_id=user.id
         ).order_by(UserCustomFilter.created_at).all()
@@ -2633,6 +2651,8 @@ def graph_dashboard(object_name):
                                project_statuses=["In Planning", "In Progress", "Completed", "On Hold", "Abandoned"],
                                is_project_active=object_main_details.get('ActiveProject', False),
                                grouped_sessions=grouped_sessions_for_template,
+                               session_usable_min=session_usable_min,
+                               project_usable_min=project_usable_min,
                                selected_session_data=selected_session_data,
                                selected_session_data_dict=selected_session_data_dict,
                                selected_session_data_js=selected_session_data_js,

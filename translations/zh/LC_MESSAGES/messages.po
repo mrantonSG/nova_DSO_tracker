@@ -1463,6 +1463,10 @@ msgstr "点击查看项目详细信息"
 msgid "min"
 msgstr "分钟"
 
+#: templates/_journal_section.html:2355
+msgid "Usable / taken"
+msgstr "可用 / 已拍摄"
+
 #: templates/_journal_section.html:2112
 msgid "Loading history..."
 msgstr "正在加载历史记录..."
