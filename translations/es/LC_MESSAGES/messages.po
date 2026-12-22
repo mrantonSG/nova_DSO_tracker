@@ -9062,6 +9062,30 @@ msgstr "Aún no hay plan"
 msgid "Add a plan"
 msgstr "Añadir un plan"
 
+#: templates/_plan_status.html:24
+msgid "colour camera"
+msgstr "cámara a color"
+
+#: templates/_plan_status.html:24
+msgid "custom"
+msgstr "personalizado"
+
+#: templates/_journal_section.html:2943
+msgid "Colour-camera filter (e.g. L-Extreme)"
+msgstr "Filtro de cámara a color (p. ej. L-Extreme)"
+
+#: templates/_journal_section.html:2944
+msgid "Target hours"
+msgstr "Horas objetivo"
+
+#: templates/_journal_section.html:2953
+msgid "+ Add filter"
+msgstr "+ Añadir filtro"
+
+#: templates/_journal_section.html:2954
+msgid "This filter is already in the plan."
+msgstr "Este filtro ya está en el plan."
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Actualizar sugerencias"
 

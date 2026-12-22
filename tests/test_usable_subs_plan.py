@@ -9,11 +9,12 @@ import pytest
 from nova.helpers import (
     LIGHT_USABLE_KEY, apply_usable_fields, compute_integration_minutes,
     exposure_plan_from_form, normalize_exposure_plan_value, normalize_plan_key,
-    osc_filter_plan_key, parse_exposure_plan, parse_usable, usable_form_keys,
+    osc_filter_plan_key, parse_exposure_plan, parse_usable, plan_hours_to_minutes,
+    usable_form_keys,
 )
 from nova.migration import _migrate_journal, export_user_data
 from nova.models import DbUser, JournalSession, Project, UserCustomFilter
-from nova.blueprints.projects import _build_project_exposure_summary
+from nova.blueprints.projects import _build_project_exposure_summary, _osc_filter_suggestions
 
 
 # =============================================================================
@@ -459,3 +460,142 @@ def test_old_yaml_without_plan_imports_and_keeps_the_plan(db_session):
                                          "sessions": []})
     db_session.commit()
     assert db_session.query(Project).filter_by(user_id=fresh.id).one().exposure_plan is None
+
+
+# =============================================================================
+# Audit follow-ups
+# =============================================================================
+
+@pytest.mark.parametrize("bad", ["inf", "-inf", "nan", "1e999", float("inf"), float("nan")])
+def test_non_finite_numbers_are_invalid_not_a_crash(bad):
+    assert parse_usable(bad) is None
+    assert parse_exposure_plan({"Ha": bad, "OIII": 60}) == {"OIII": 60}
+    assert plan_hours_to_minutes(bad) is None
+    out = _build_project_exposure_summary([], exposure_plan={"Ha": bad})
+    assert out["status"]["has_plan"] is False
+
+
+def test_an_absurd_stored_target_is_dropped():
+    assert parse_exposure_plan('{"Ha": 1e308, "OIII": 60}') == {"OIII": 60}
+
+
+@pytest.mark.parametrize("bad", ["inf", "1e999", "nan"])
+def test_session_save_with_a_non_finite_usable_count(client, db_session, bad):
+    s = _saved_session(client, db_session, filter_Ha_subs="100", filter_Ha_usable=bad)
+    assert "filter_Ha_usable" not in json.loads(s.custom_filter_data or "{}")
+
+
+def _saved_session(client, db_session, **fields):
+    data = {"session_date": "2026-03-01", "target_object_id": "M42",
+            "filter_Ha_exposure_sec": "60"}
+    data.update(fields)
+    assert client.post("/journal/add", data=data).status_code == 302
+    db_session.expire_all()
+    return (db_session.query(JournalSession).filter_by(date_utc=date(2026, 3, 1))
+            .order_by(JournalSession.id.desc()).first())
+
+
+def test_usable_is_capped_at_the_subs_taken_on_add_and_edit(client, db_session):
+    user = db_session.query(DbUser).filter_by(username="default").one()
+    db_session.add(UserCustomFilter(user_id=user.id, filter_key="custom_nb", filter_label="NB"))
+    db_session.commit()
+    s = _saved_session(client, db_session, filter_Ha_subs="100", filter_Ha_usable="150",
+                       number_of_subs_light="10", light_usable="11",
+                       filter_custom_nb_subs="5", filter_custom_nb_usable="6",
+                       filter_L_usable="7")     # no L subs known: nothing to cap at
+    custom = json.loads(s.custom_filter_data)
+    assert (custom["filter_Ha_usable"], custom["light_usable"],
+            custom["filter_custom_nb_usable"], custom["filter_L_usable"]) == (100, 10, 5, 7)
+
+    client.post(f"/journal/edit/{s.id}", data={
+        "session_date": "2026-03-01", "target_object_id": "M42",
+        "filter_Ha_subs": "40", "filter_Ha_exposure_sec": "60", "filter_Ha_usable": "60",
+        "number_of_subs_light": "0", "light_usable": "3"})
+    db_session.expire_all()
+    custom = json.loads(db_session.get(JournalSession, s.id).custom_filter_data)
+    assert custom["filter_Ha_usable"] == 40 and custom["light_usable"] == 0
+    assert custom["filter_custom_nb_usable"] == 5       # not submitted: kept
+
+
+@pytest.mark.parametrize("usable,percent", [(59999, 99.9), (60000, 100.0), (99999, 100.0)])
+def test_total_percent_is_100_only_when_the_target_is_reached(usable, percent):
+    s = SimpleNamespace(id=1, user_id=1, date_utc=date(2026, 1, 1), custom_filter_data=None,
+                        filter_Ha_subs=usable, filter_Ha_exposure_sec=1)
+    out = _build_project_exposure_summary([s], exposure_plan={"Ha": 1000})
+    assert out["status"]["totals"]["percent"] == percent
+
+
+@pytest.mark.parametrize("bad", ["abc", "-2", "inf", "1e400", "nan", "1,5", "200000", "0.001"])
+def test_an_invalid_target_keeps_the_stored_one(bad):
+    assert json.loads(exposure_plan_from_form('{"Ha": 60}', {"plan_target_Ha": bad})) == {"Ha": 60}
+
+
+@pytest.mark.parametrize("cleared", ["", "  ", "0", "0.0"])
+def test_only_empty_or_zero_removes_a_target(cleared):
+    assert exposure_plan_from_form('{"Ha": 60}', {"plan_target_Ha": cleared}) == "{}"
+
+
+# --- Targets added by colour-camera filter name ---
+
+def test_a_target_added_by_name_keeps_the_typed_spelling():
+    raw = exposure_plan_from_form(None, {"plan_new_name_0": " L-eXtreme ",
+                                         "plan_new_hours_0": "2"})
+    assert json.loads(raw) == {"osc:lextreme": 120, "_labels": {"osc:lextreme": "L-eXtreme"}}
+    assert parse_exposure_plan(raw) == {"osc:lextreme": 120}
+    status = _build_project_exposure_summary([], exposure_plan=raw)["status"]
+    assert [(f["key"], f["name"]) for f in status["filters"]] == [("osc:lextreme", "L-eXtreme")]
+
+
+@pytest.mark.parametrize("name", ["L-eXtreme", "Ha", "--", "Straße 2", "光害フィルター", "<b>x</b>"])
+def test_a_typed_name_gets_the_key_its_sessions_get(name):
+    raw = exposure_plan_from_form(None, {"plan_new_name_7": name, "plan_new_hours_7": "1"})
+    s = SimpleNamespace(id=1, user_id=1, date_utc=date(2026, 1, 1), custom_filter_data=None,
+                        number_of_subs_light=60, exposure_time_per_sub_sec=60,
+                        filter_used_session=name.upper())
+    filters = _build_project_exposure_summary([s], exposure_plan=raw)["status"]["filters"]
+    assert len(filters) == 1 and filters[0]["remaining_min"] == 0
+    assert filters[0]["name"] == name.upper()       # a real session's spelling wins
+
+
+def test_a_typed_name_already_in_the_plan_changes_that_target():
+    raw = '{"osc:lextreme": 60, "_labels": {"osc:lextreme": "L-Extreme"}}'
+    form = {"plan_target_osc:lextreme": "1", "plan_new_name_0": "l extreme",
+            "plan_new_hours_0": "3", "plan_new_name_1": "L.EXTREME", "plan_new_hours_1": ""}
+    assert json.loads(exposure_plan_from_form(raw, form)) == {
+        "osc:lextreme": 180, "_labels": {"osc:lextreme": "L-Extreme"}}
+
+
+def test_a_label_goes_with_its_target_and_incomplete_rows_are_ignored():
+    raw = '{"osc:x": 60, "_labels": {"osc:x": "X"}}'
+    assert exposure_plan_from_form(raw, {"plan_target_osc:x": "0"}) == "{}"
+    assert exposure_plan_from_form(None, {"plan_new_name_0": "X"}) is None
+    assert exposure_plan_from_form(None, {"plan_new_name_0": " ", "plan_new_hours_0": "2"}) is None
+    assert exposure_plan_from_form(None, {"plan_new_name_0": "X", "plan_new_hours_0": "inf"}) is None
+
+
+def test_labels_survive_yaml_and_bad_ones_do_not():
+    good = '{"_labels": {"osc:lextreme": "L-eXtreme"}, "osc:lextreme": 120}'
+    assert normalize_exposure_plan_value(good) == good
+    assert normalize_exposure_plan_value(
+        {"Ha": 60, "osc:x": 5, "_labels": {"Ha": "Ha", "osc:x": "Y", "osc:gone": "gone"}}
+    ) == '{"Ha": 60, "osc:x": 5}'
+    for junk in ("text", ["osc:x"], {"osc:x": 5}, {"osc:x": None}, None):
+        assert json.loads(normalize_exposure_plan_value({"osc:x": 5, "_labels": junk})) == {"osc:x": 5}
+
+
+def test_yaml_import_of_a_non_finite_plan_does_not_crash():
+    assert normalize_exposure_plan_value({"Ha": float("inf"), "R": 5}) == '{"R": 5}'
+    assert normalize_exposure_plan_value('{"Ha": Infinity, "OIII": NaN, "L": 1e999}') == "{}"
+
+
+def test_suggestions_are_this_users_filter_names_once_each(db_session):
+    user, other = DbUser(username="me"), DbUser(username="someone")
+    db_session.add_all([user, other])
+    db_session.flush()
+    for owner, day, name in ((user, 3, "l extreme"), (user, 1, "L-Extreme"), (user, 2, "  "),
+                             (user, 2, None), (user, 4, "IDAS"), (other, 1, "Secret")):
+        db_session.add(JournalSession(user_id=owner.id, date_utc=date(2026, 1, day),
+                                      filter_used_session=name))
+    db_session.commit()
+    assert _osc_filter_suggestions(db_session, user.id) == [
+        ("osc:idas", "IDAS"), ("osc:lextreme", "L-Extreme")]

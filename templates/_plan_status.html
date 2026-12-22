@@ -17,6 +17,14 @@
 var(--filter-{{ tokens.get(key, 'custom') }})
 {%- endmacro %}
 
+{# A muted line under a filter name, only where another row has the same name: a custom
+   or colour-camera filter called "Ha" next to the Ha row. `names`: every name in the list. #}
+{% macro plan_name_qualifier(key, name, names) -%}
+{%- if key not in ['L', 'R', 'G', 'B', 'Ha', 'OIII', 'SII'] and names | map('lower') | select('equalto', name | lower) | list | length > 1 -%}
+<span class="plan-name-qualifier">{% if key.startswith('osc:') %}{{ _('colour camera') }}{% else %}{{ _('custom') }}{% endif %}</span>
+{%- endif -%}
+{%- endmacro %}
+
 {# Muted "Captured 12h 40m · 21 subs rejected · 1 session not sorted"; parts that are 0 are left out.
    The no-plan table already ends in a Grand Total, so it leaves out "Captured". #}
 {% macro plan_status_meta(totals, with_captured=True) -%}
@@ -49,12 +57,13 @@ var(--filter-{{ tokens.get(key, 'custom') }})
 {% macro plan_status(summary, interactive=False, table_class='') %}
 {% set st = summary.status %}
 {% if st and st.has_plan %}
+{% set names = st.filters | map(attribute='name') | list %}
 <div class="plan-status">
     <ul class="plan-status-rows">
         {% for f in st.filters %}
         <li class="plan-status-row{% if not f.target_min %} is-untargeted{% elif not f.remaining_min %} is-done{% endif %}" data-filter-key="{{ f.key }}">
             <span class="plan-status-dot" aria-hidden="true"></span>
-            <span class="plan-status-name">{{ f.name }}</span>
+            <span class="plan-status-name">{{ f.name }}{{ plan_name_qualifier(f.key, f.name, names) }}</span>
             {% if f.target_min %}
             {{ plan_status_bar(f.usable_min, f.target_min) }}
             <span class="plan-status-figures">{{ fmt_dur(f.usable_min) }} / {{ fmt_dur(f.target_min) }}</span>
@@ -75,7 +84,7 @@ var(--filter-{{ tokens.get(key, 'custom') }})
     </ul>
     <div class="plan-status-total">
         <span class="plan-status-total-label">{{ _('Total') }}</span>
-        <span class="plan-status-total-figures">{{ fmt_dur(st.totals.usable_capped_min) }} / {{ fmt_dur(st.totals.target_min) }} · {{ (st.totals.percent or 0) | round | int }}%</span>
+        <span class="plan-status-total-figures">{{ fmt_dur(st.totals.usable_capped_min) }} / {{ fmt_dur(st.totals.target_min) }} · {{ (st.totals.percent or 0) | round(0, 'floor') | int }}%</span>
     </div>
     {{ plan_status_meta(st.totals) }}
 </div>
@@ -85,6 +94,7 @@ var(--filter-{{ tokens.get(key, 'custom') }})
 {% if st %}{% for f in st.filters %}{% set _x = usable_by_key.update({f.key: f.usable_min}) %}{% endfor %}{% endif %}
 {% set show_usable = st and st.totals.rejected_subs %}
 {% if summary.filters %}
+{% set names = summary.filters | map(attribute='name') | list %}
 <table class="{{ table_class }} plan-totals-table">
     <thead>
         <tr>
@@ -98,7 +108,7 @@ var(--filter-{{ tokens.get(key, 'custom') }})
     <tbody>
         {% for f in summary.filters %}
         <tr>
-            <td><span class="plan-status-dot" style="--plan-color: {{ filter_color(f.key) }};" aria-hidden="true"></span>{{ f.name }}</td>
+            <td><span class="plan-status-dot" style="--plan-color: {{ filter_color(f.key) }};" aria-hidden="true"></span>{{ f.name }}{{ plan_name_qualifier(f.key, f.name, names) }}</td>
             <td class="plan-num">{{ f.subs }}</td>
             <td class="plan-num">{% if f.mixed_duration %}{{ _('mixed') }}{% elif f.exposure_sec %}{{ f.exposure_sec }}s{% else %}—{% endif %}</td>
             <td class="plan-num">{{ fmt_dur(f.total_sec / 60) }}</td>

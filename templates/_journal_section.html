@@ -2095,7 +2095,8 @@
         font-weight: 400;
         color: var(--text-muted);
     }
-    #journal-project-edit-form .plan-target-field input {
+    #journal-project-edit-form .plan-target-field input,
+    #journal-project-edit-form .plan-new-filter input {
         box-sizing: border-box;
         width: 100%;
         height: 34px;
@@ -2107,7 +2108,8 @@
         font-family: var(--font-mono, 'DM Mono', monospace);
         font-size: 12px;
     }
-    #journal-project-edit-form .plan-target-field input:focus {
+    #journal-project-edit-form .plan-target-field input:focus,
+    #journal-project-edit-form .plan-new-filter input:focus {
         outline: none;
         border-color: var(--primary-color);
         box-shadow: 0 0 0 3px var(--primary-bg);
@@ -2117,6 +2119,33 @@
         font-size: 11px;
         color: var(--text-muted);
     }
+    /* Targets added by filter name: name + hours + remove, one line each */
+    #journal-project-edit-form .plan-new-filter {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+    }
+    #journal-project-edit-form .plan-new-filter input[type="text"] {
+        flex: 0 1 260px;
+        min-width: 0;
+        font-family: inherit;
+        font-size: 13px;
+    }
+    #journal-project-edit-form .plan-new-filter input[type="number"] { flex: none; width: 90px; }
+    #journal-project-edit-form .plan-new-filter .field-unit {
+        margin-left: -4px;
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+    #journal-project-edit-form .plan-add-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 12px;
+    }
+    #journal-project-edit-form .plan-add-msg { font-size: 11px; color: var(--text-muted); }
 
     .plan-status-section { container-type: inline-size; }
     .plan-status-rows { list-style: none; margin: 0; padding: 0; }
@@ -2133,7 +2162,9 @@
     }
     .plan-status-row:first-child { border-top: none; padding-top: 0; }
     .plan-status-row.is-done { --plan-color: #2a9060; }
-    [data-theme="dark"] .plan-status-row.is-done { --plan-color: #6dcab0; }
+    @media screen {                          /* a report printed from here is always light */
+        [data-theme="dark"] .plan-status-row.is-done { --plan-color: #6dcab0; }
+    }
     .plan-status-row.is-untargeted { --plan-color: var(--text-muted); }
     .plan-status-dot {
         display: inline-block;
@@ -2150,6 +2181,15 @@
         font-weight: 500;
         color: var(--text-primary);
     }
+    .plan-name-qualifier {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--text-muted);
+    }
+    .plan-totals-table .plan-name-qualifier { margin-left: 16px; }   /* past the dot */
     .plan-status-bar {
         position: relative;                  /* no overflow here: the marker is taller than the bar */
         display: block;
@@ -2191,7 +2231,9 @@
     .plan-status-note { color: var(--text-muted); }
     .plan-status-note--wide { grid-column: 3 / -1; }
     .plan-status-done { color: #2a9060; font-weight: 500; }
-    [data-theme="dark"] .plan-status-done { color: #6dcab0; }
+    @media screen {
+        [data-theme="dark"] .plan-status-done { color: #6dcab0; }
+    }
     @container (max-width: 600px) {
         .plan-status-row { grid-template-columns: 8px minmax(48px, 110px) minmax(60px, 1fr) 144px; }
         .plan-status-note { grid-column: 2 / -1; }
@@ -2235,7 +2277,7 @@
 </style>
 
 {% from "macros.html" import form_group, stat_box, tab_button, detail_row %}
-{% from "_plan_status.html" import plan_status %}
+{% from "_plan_status.html" import plan_status, plan_name_qualifier %}
 
 {# Edit-form label: text + muted unit/qualifier + optional "auto" tag. Returns markup, so form_group doesn't escape it. #}
 {% macro field_label(text, unit='', auto=False) -%}
@@ -2346,9 +2388,10 @@
                     {% endif -%}
                 {% endmacro -%}
 
-                {# Subs as "usable / taken" once the session's subs were sorted, else just the count #}
+                {# Subs as "usable / taken" once the session's subs were sorted, else just the count.
+                   A stored count above the subs taken (an older save, an import) shows as the subs. #}
                 {% macro subs_shown(subs, usable) -%}
-                    {%- if usable is number and subs -%}{{ usable }} / {{ subs }}{%- else -%}{{ display_safe_value(subs) }}{%- endif -%}
+                    {%- if usable is number and subs -%}{{ [usable, subs] | min if subs is number else usable }} / {{ subs }}{%- else -%}{{ display_safe_value(subs) }}{%- endif -%}
                 {%- endmacro %}
                 {% set view_cf = entry.get('custom_filter_data_parsed') or {} %}
                 {% set view_cf = view_cf if view_cf is mapping else {} %}
@@ -2878,16 +2921,37 @@
                             <div class="journal-project-notes-section plan-editor">
                                 <div class="plan-section-title">{{ _('Plan') }}</div>
                                 <input type="hidden" name="exposure_plan_present" value="1">
+                                {% set plan_names = plan_rows | map('last') | list %}
                                 <div class="plan-editor-grid">
                                     {% for key, label in plan_rows %}
                                     {% set minutes = plan_targets.get(key) %}
                                     <div class="plan-target-field">
-                                        <label for="plan-target-{{ loop.index }}">{{ label }}<span class="field-unit">h</span></label>
+                                        <label for="plan-target-{{ loop.index }}">{{ label }}<span class="field-unit">h</span>{{ plan_name_qualifier(key, label, plan_names) }}</label>
                                         <input type="number" id="plan-target-{{ loop.index }}" name="plan_target_{{ key }}"
                                                min="0" step="any" inputmode="decimal"
                                                value="{% if minutes %}{{ ('%.2f' | format(minutes / 60)).rstrip('0').rstrip('.') }}{% endif %}">
                                     </div>
                                     {% endfor %}
+                                </div>
+                                {# Colour-camera filters have no list to pick from: they are the names in the
+                                   sessions, so a target for one is added by name. Rows are cloned by
+                                   journal_section.js; the server makes the key (plan_new_name_<n>). #}
+                                <div data-plan-new-filters></div>
+                                <template id="plan-new-filter-template">
+                                    <div class="plan-new-filter">
+                                        <input type="text" data-plan-new-name list="plan-filter-suggestions" maxlength="128" autocomplete="off"
+                                               placeholder="{{ _('Colour-camera filter (e.g. L-Extreme)') }}" aria-label="{{ _('Colour-camera filter (e.g. L-Extreme)') }}">
+                                        <input type="number" data-plan-new-hours min="0" step="any" inputmode="decimal" aria-label="{{ _('Target hours') }}">
+                                        <span class="field-unit">h</span>
+                                        <button type="button" class="inline-button-ghost" data-action="plan-remove-filter" title="{{ _('Remove filter') }}" aria-label="{{ _('Remove filter') }}">✕</button>
+                                    </div>
+                                </template>
+                                <datalist id="plan-filter-suggestions">
+                                    {% for key, name in osc_filter_suggestions or [] %}{% if key not in plan_seen %}<option value="{{ name }}"></option>{% endif %}{% endfor %}
+                                </datalist>
+                                <div class="plan-add-toolbar">
+                                    <button type="button" class="inline-button-ghost" data-action="plan-add-filter">{{ _('+ Add filter') }}</button>
+                                    <span class="plan-add-msg" role="status" data-plan-add-msg data-duplicate="{{ _('This filter is already in the plan.') }}"></span>
                                 </div>
                                 <div class="plan-editor-help">{{ _('Hours of usable data per filter. Empty = no target.') }}</div>
                             </div>

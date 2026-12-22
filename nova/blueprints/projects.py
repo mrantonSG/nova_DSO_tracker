@@ -38,7 +38,7 @@ from nova.helpers import (
     get_db, load_full_astro_context, read_log_content, invalidate_object_caches,
     is_safe_redirect_target, safe_int, remove_thumbnail, DeferredWrites,
     FIXED_FILTER_KEYS, LIGHT_USABLE_KEY, PLAN_OSC_PREFIX, exposure_plan_from_form,
-    osc_filter_plan_key, parse_exposure_plan, usable_key,
+    osc_filter_plan_key, parse_exposure_plan, parse_plan_labels, usable_key,
 )
 from nova.sync_tracking import mark_file_changed
 from nova.analytics import record_event
@@ -183,6 +183,19 @@ def project_detail(project_id):
         return redirect(url_for('core.index'))
 
 
+def _osc_filter_suggestions(db, user_id):
+    """[(plan key, name)] of the colour-camera filters in this user's own
+    sessions, one per key in its earliest spelling, sorted by name."""
+    names = {}
+    for (name,) in db.query(JournalSession.filter_used_session).filter(
+            JournalSession.user_id == user_id,
+            JournalSession.filter_used_session.isnot(None),
+    ).order_by(JournalSession.date_utc, JournalSession.id):
+        if name.strip():
+            names.setdefault(osc_filter_plan_key(name), name.strip())
+    return sorted(names.items(), key=lambda item: (item[1].casefold(), item[0]))
+
+
 def _build_project_exposure_summary(sessions, exposure_plan=None, user_id=None):
     """
     Aggregate per-filter exposure totals across all sessions in a project.
@@ -322,12 +335,13 @@ def _build_project_exposure_summary(sessions, exposure_plan=None, user_id=None):
     grand_total = sum(f['total_sec'] for f in filters_out)
 
     plan = parse_exposure_plan(exposure_plan)
+    plan_labels = parse_plan_labels(exposure_plan)
 
     def _plan_label(key):
         if key in agg:
             return agg[key]['label']
         if key.startswith(PLAN_OSC_PREFIX):
-            return key[len(PLAN_OSC_PREFIX):]
+            return plan_labels.get(key) or key[len(PLAN_OSC_PREFIX):]
         if key in FIXED_FILTER_KEYS:
             return key
         owner = user_id if user_id is not None else next(iter(user_ids), None)
@@ -399,7 +413,8 @@ def _exposure_status(agg, plan, unsorted_sessions, grand_total_sec, ordered_keys
             'usable_capped_min': _min(total_capped_sec),
             'usable_min': _min(sum(d['usable_sec'] for d in agg.values())),
             'remaining_min': _min(total_remaining_sec),
-            'percent': (round(total_capped_sec * 100.0 / (total_target * 60), 1)
+            # Rounded down: 100 only when every target is reached.
+            'percent': (total_capped_sec * 1000 // (total_target * 60) / 10
                         if total_target else None),
             'captured_min': _min(grand_total_sec),
             'rejected_subs': sum(d['rejected_subs'] for d in agg.values()),

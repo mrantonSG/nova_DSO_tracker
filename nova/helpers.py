@@ -1005,7 +1005,7 @@ def safe_int(value_str):
     try:
         # Convert to float first to handle inputs like "10.0"
         return int(float(value_str))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):  # OverflowError: inf, 1e999
         print(f"Warning: Could not convert '{value_str}' to int.")
         return None
 
@@ -1123,9 +1123,15 @@ LIGHT_USABLE_KEY = "light_usable"
 
 # A project's exposure_plan is JSON text {filter key: target minutes}. Keys are
 # the fixed filter names, a custom filter's filter_key, or "osc:" + the
-# normalised name of an OSC session's main-light filter.
+# normalised name of an OSC session's main-light filter. The reserved entry
+# "_labels" ({osc key: name as typed}) names OSC targets no session uses yet.
 PLAN_OSC_PREFIX = "osc:"
+PLAN_LABELS_KEY = "_labels"
+PLAN_LABEL_MAX = 128        # journal_sessions.filter_used_session
 PLAN_FORM_PREFIX = "plan_target_"
+# A target added by filter name: plan_new_name_<n> + plan_new_hours_<n>.
+PLAN_NEW_NAME_PREFIX = "plan_new_name_"
+PLAN_NEW_HOURS_PREFIX = "plan_new_hours_"
 PLAN_MAX_HOURS = 100000
 # Matches every key core.add_custom_filter can create: "custom_" + a slug of
 # [a-z0-9_] cut to 40 chars. The slug is empty when the label has no a-z/0-9
@@ -1168,6 +1174,24 @@ def apply_usable_fields(custom_data, form, custom_filter_keys):
             custom_data.pop(key, None)
         else:
             custom_data[key] = value
+    return custom_data
+
+
+def cap_usable_fields(custom_data, session):
+    """Lower every usable count in `custom_data` that is above the subs the
+    session took with that filter. Unknown subs cap nothing. Call it once the
+    session's own sub counts are set. Returns `custom_data`."""
+    for key in usable_form_keys(
+            k[len("filter_"):-len("_usable")] for k in list(custom_data)
+            if k.startswith("filter_") and k.endswith("_usable")):
+        if key not in custom_data:
+            continue
+        subs_key = ("number_of_subs_light" if key == LIGHT_USABLE_KEY
+                    else key[:-len("_usable")] + "_subs")
+        subs = parse_usable(getattr(session, subs_key, custom_data.get(subs_key)))
+        usable = parse_usable(custom_data[key])
+        if subs is not None and usable is not None and usable > subs:
+            custom_data[key] = subs
     return custom_data
 
 
@@ -1220,16 +1244,37 @@ def parse_exposure_plan(raw):
         if canonical is None or isinstance(minutes, bool):
             continue
         value = safe_int(minutes)
-        if value is not None and value > 0:
+        if value is not None and 0 < value <= PLAN_MAX_HOURS * 60:
             plan[canonical] = value
     return plan
 
 
-def dump_exposure_plan(plan):
+def parse_plan_labels(raw):
+    """The names stored with a plan as {osc key: name}: only text that really
+    normalises to its key."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (TypeError, ValueError):
+            return {}
+    labels = raw.get(PLAN_LABELS_KEY) if isinstance(raw, dict) else None
+    if not isinstance(labels, dict):
+        return {}
+    return {key: name.strip()[:PLAN_LABEL_MAX] for key, name in labels.items()
+            if isinstance(name, str) and name.strip()
+            and osc_filter_plan_key(name.strip()[:PLAN_LABEL_MAX]) == key}
+
+
+def dump_exposure_plan(plan, labels=None):
     """JSON text for projects.exposure_plan. An empty plan is "{}", not NULL:
     in sync a NULL plan means "this side never had one" and is never sent
-    over a value, while "{}" is a real, cleared plan."""
-    return json.dumps({k: int(v) for k, v in plan.items()}, sort_keys=True)
+    over a value, while "{}" is a real, cleared plan. A label is stored only
+    beside its target."""
+    out = {k: int(v) for k, v in plan.items()}
+    kept = {k: v for k, v in (labels or {}).items() if k in plan}
+    if kept:
+        out[PLAN_LABELS_KEY] = kept
+    return json.dumps(out, sort_keys=True)
 
 
 def normalize_exposure_plan_value(raw):
@@ -1244,17 +1289,21 @@ def normalize_exposure_plan_value(raw):
             return None
     if not isinstance(raw, dict):
         return None
-    return dump_exposure_plan(parse_exposure_plan(raw))
+    return dump_exposure_plan(parse_exposure_plan(raw), parse_plan_labels(raw))
 
 
 def plan_hours_to_minutes(value):
-    """A submitted target in hours (decimals allowed) as whole minutes > 0,
-    else None (empty, zero, negative, non-numeric or absurdly large)."""
+    """A submitted target in hours (decimals allowed) as whole minutes > 0;
+    0 for "no target" (empty or zero); None for anything invalid (negative,
+    non-numeric, absurdly large, or too small to be a minute)."""
+    if value is None or not str(value).strip():
+        return 0
     hours = safe_float(value)
-    if hours is None or not isfinite(hours) or hours <= 0 or hours > PLAN_MAX_HOURS:
+    if hours is None or not isfinite(hours) or hours < 0 or hours > PLAN_MAX_HOURS:
         return None
-    minutes = int(round(hours * 60))
-    return minutes if minutes > 0 else None
+    if hours == 0:
+        return 0
+    return int(round(hours * 60)) or None
 
 
 def exposure_plan_from_form(current_raw, form):
@@ -1262,10 +1311,15 @@ def exposure_plan_from_form(current_raw, form):
 
     Starts from the stored plan and applies every submitted
     plan_target_<filter key> field (hours): a positive value sets the target,
-    empty or 0 removes it. Fields the form does not carry leave their targets
-    alone. A project that had no plan (NULL) and still has none stays NULL.
+    empty or 0 removes it, an invalid one keeps the stored target. Fields the
+    form does not carry leave their targets alone. Then the targets added by
+    name: plan_new_name_<n> is a colour-camera filter as the user writes it,
+    keyed exactly like a session with that filter, so a name that is already
+    in the plan changes that target. A project that had no plan (NULL) and
+    still has none stays NULL.
     """
     plan = parse_exposure_plan(current_raw)
+    labels = parse_plan_labels(current_raw)
     for field in form:
         if not field.startswith(PLAN_FORM_PREFIX):
             continue
@@ -1273,13 +1327,23 @@ def exposure_plan_from_form(current_raw, form):
         if key is None:
             continue
         minutes = plan_hours_to_minutes(form.get(field))
-        if minutes is None:
-            plan.pop(key, None)
-        else:
+        if minutes:
             plan[key] = minutes
+        elif minutes == 0:
+            plan.pop(key, None)
+    for field in form:
+        if not field.startswith(PLAN_NEW_NAME_PREFIX):
+            continue
+        name = (form.get(field) or "").strip()[:PLAN_LABEL_MAX]
+        minutes = plan_hours_to_minutes(
+            form.get(PLAN_NEW_HOURS_PREFIX + field[len(PLAN_NEW_NAME_PREFIX):]))
+        if name and minutes:
+            key = osc_filter_plan_key(name)
+            plan[key] = minutes
+            labels.setdefault(key, name)
     if not plan and current_raw is None:
         return None
-    return dump_exposure_plan(plan)
+    return dump_exposure_plan(plan, labels)
 
 
 def convert_to_native_python(val):

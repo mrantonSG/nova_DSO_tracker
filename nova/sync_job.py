@@ -69,20 +69,23 @@ from nova.models import (DB_PATH, INSTANCE_PATH, DbUser, JournalSession,
                          SyncState, UiPref, UserCustomFilter)
 from nova.sync_client import SyncClient, SyncTransportError
 from nova.sync_engine import (
-    KEY_CHANGED_AT, REFUSAL_BAD_FILE_REF, REFUSAL_FILE_EXISTS,
+    KEY_CHANGED_AT, NULL_MEANS_ABSENT, REFUSAL_BAD_FILE_REF, REFUSAL_FILE_EXISTS,
     REFUSAL_MASS_DELETE, REFUSAL_NOT_PAIRED, REFUSAL_PLAN_STALE,
     REFUSAL_STAMP_MISMATCH,
     REFUSAL_SERVER_UNTOUCHED, REFUSAL_SYNC_RUNNING,
     REPLACED_DIRNAME, ROLE_NOTE_IMAGE, STAGING_DIRNAME, TABLE_MODEL, UNIQUE_KEY,
     _FILE_SLOTS, _HEX64, _PARENT_TABLES, _role_ext_ok, _row_by_key,
     CommitReport, FileRef, MergeResult, Refusal, StagedFile, SyncRefused,
-    apply_download, apply_merge, check_sync_preconditions, collect_files,
+    add_gap_records, apply_download, apply_merge, check_sync_preconditions,
+    collect_files,
     commit_staged_files, finish_placements, placement_guard, sweep_sync_leftovers,
-    counter_rev, discard_staged, export_changes, file_slot_role, files_needed,
+    counter_rev, discard_staged, export_changes, feature_gaps, feature_tables,
+    file_slot_role, files_needed,
     file_source_path, missing_local_slots, move_replaced_files, natural_key,
-    parse_datetime, parse_features, plan_download, plan_merge, pushed_watermark,
+    note_reconciled_features, parse_datetime, parse_features, plan_download,
+    plan_merge, pushed_watermark, reconciled_features,
     record_pull_applied,
-    record_push_accepted, shift, stage_file, staged_index, staging_dir, sync_lock,
+    record_push_accepted, row_key, shift, stage_file, staged_index, staging_dir, sync_lock,
     to_iso,
 )
 from nova.sync_transport import SYNC_UPLOAD_DIRNAME
@@ -590,11 +593,38 @@ def _may_skip_deletes(deleted) -> bool:
     return any(table in _PARENT_TABLES and count for table, count in (deleted or {}).items())
 
 
-def _unsynced_local_count(db, user) -> int:
+def _unsynced_local_count(db, user, snapshot=None, features=frozenset()) -> int:
+    """Records with something the hub has not received.
+
+    Changes above the push watermark, plus, given the hub's `snapshot`, records
+    below it whose value of a gated column was left out of the push that sent
+    them: the hub has none, or has another one and the two were never compared
+    (`features`: what the hub supports now).
+    """
     state = db.scalars(select(SyncState).where(SyncState.user_id == user.id)).first()
     since = int(state.local_pushed_rev or 0) if state else 0
     payload = export_changes(db, user, since_rev=since, side="local", with_files=False)
-    return sum(len(v) for v in payload.get("records", {}).values()) + len(payload.get("tombstones") or [])
+    count = sum(len(v) for v in payload.get("records", {}).values()) + len(payload.get("tombstones") or [])
+    if snapshot is None:
+        return count
+    settled = bool(features) and features <= reconciled_features(db, user)
+    for model, columns in NULL_MEANS_ABSENT.items():
+        table = model.__tablename__
+        hub = {natural_key(model, r): r for r in snapshot["records"].get(table) or []}
+        for row in db.scalars(select(model).where(model.user_id == user.id,
+                                                  model.sync_rev <= since)):
+            record = hub.get(row_key(model, row))
+            for column in columns:
+                mine = getattr(row, column)
+                theirs = (record or {}).get(column)
+                if mine is None or mine == theirs:
+                    continue
+                # Once settled, a value the hub changed or a record it deleted
+                # is the hub's news; a record it holds without one never is.
+                if not settled or (record is not None and theirs is None):
+                    count += 1
+                    break
+    return count
 
 
 def _phase1_download(db, user, start_token: str) -> None:
@@ -616,7 +646,9 @@ def _phase1_download(db, user, start_token: str) -> None:
         "server_counts": dict(plan.inserting),
         "local_counts": dict(plan.wiping),
         "files": plan.summary()["files"],
-        "unsynced_local_changes": _unsynced_local_count(db, user),
+        "unsynced_local_changes": _unsynced_local_count(db, user, snapshot,
+                                                        client.peer_features),
+        "hub_features": sorted(client.peer_features),
         "first_download": _first_download(db, user),
         "deletions": 0,
         "counter_rev": counter_rev(db, uid),
@@ -669,6 +701,8 @@ def _phase2_download(db, user, start_token: str) -> None:
                                  _local_heal_targets(db, user, result, guard=guard),
                                  tick=lambda: _note_progress(uid, start_token)))
     _release_cursor(db, uid, plan.server_rev)
+    if not result.kept_values:
+        note_reconciled_features(db, user, parse_features(summary.get("hub_features")))
 
     _touch(uid, start_token, phase=PHASE_DONE, progress=1.0, phase_label=PHASE_DONE,
            result={"down": dict(result.created),
@@ -1220,6 +1254,41 @@ def _complete_empty_sync(db, uid, rev_at_export, server_rev, hold_cursor=False) 
     db.commit()
 
 
+def _hub_gaps(db, user, client, features) -> list:
+    """The gated values that differ between this computer and the hub, read from
+    the hub's records themselves. None when the hub cannot say (it holds only
+    its starter data), which leaves `features` to be reconciled another time.
+
+    Phase 2 asks after it fetched the changes to pull: a record deleted on the
+    hub by then is absent here, so an older answer can never bring it back."""
+    records: dict = {}
+    try:
+        for table in feature_tables(features):
+            after_id, done = 0, False
+            while not done:
+                page = client.snapshot_page(table, after_id)
+                rows = page.get("records") or []
+                records.setdefault(table, []).extend(rows)
+                after_id = page.get("next_after_id") or 0
+                done = page.get("done") or not rows
+    except SyncRefused as exc:
+        if exc.refusal.code != REFUSAL_SERVER_UNTOUCHED:
+            raise
+        return None
+    return feature_gaps(db, user, records, features)
+
+
+def _gap_conflicts(gaps, offset: float) -> list:
+    """The gaps where both sides hold a value, as conflict lines."""
+    both = [(model.__tablename__, ours, theirs) for model, column, ours, theirs in gaps
+            if ours.get(column) is not None and theirs.get(column) is not None]
+    sides = ({"records": {}}, {"records": {}})
+    for table, *pair in both:
+        for side, record in zip(sides, pair):
+            side["records"].setdefault(table, []).append(record)
+    return _both_sides_changed(*sides, offset)
+
+
 def _phase1_sync(db, user, start_token: str) -> None:
     uid = user.id
     _touch(uid, start_token, phase=PHASE_PLANNING, progress=0.05, phase_label=PHASE_PLANNING)
@@ -1234,6 +1303,16 @@ def _phase1_sync(db, user, start_token: str) -> None:
 
     rev_at_export = counter_rev(db, uid)
     push_payload = export_changes(db, user, since_rev=int(state.local_pushed_rev or 0), side="local")
+
+    # Features both sides support and have not compared yet: the first sync
+    # after an upgrade, or after a sync that did not finish.
+    settled = client.peer_features & reconciled_features(db, user)
+    pending = client.peer_features - settled
+    gaps = _hub_gaps(db, user, client, pending) if pending else []
+    if gaps is None:
+        pending, gaps = frozenset(), []
+    own_changes = {table: list(rows) for table, rows in push_payload["records"].items()}
+    add_gap_records(push_payload, gaps, mine=True)
 
     # Push plan on the hub. A mass-delete refusal here is the brake, not an
     # error: it is surfaced as a confirm and phase 2 re-plans with the user's
@@ -1255,6 +1334,11 @@ def _phase1_sync(db, user, start_token: str) -> None:
     # most the push_revs, which only remove rows the push just sent).
     pull_payload = client.changes(since_rev=int(state.server_cursor or 0),
                                   exclude_revs=[], with_files=True)
+    conflicts = _both_sides_changed({"records": own_changes}, pull_payload, offset)
+    named = {(c["table"], c["name"]) for c in conflicts}
+    conflicts += [c for c in _gap_conflicts(gaps, offset)
+                  if (c["table"], c["name"]) not in named]
+    add_gap_records(pull_payload, gaps, mine=False)
     pull_plan = plan_merge(db, user, pull_payload, side="local", offset_seconds=offset,
                            allow_mass_delete=False)
     non_mass = _first_non_mass_delete(pull_plan.refusals)
@@ -1270,7 +1354,6 @@ def _phase1_sync(db, user, start_token: str) -> None:
                 pull_mass_delete_detail = dict(r.detail or {})
                 mass_delete_detail = pull_mass_delete_detail
                 break
-    conflicts = _both_sides_changed(push_payload, pull_payload, offset)
 
     _save_artifact(uid, "push_payload.json", push_payload)
     _save_artifact(uid, "pull_payload.json", pull_payload)
@@ -1291,6 +1374,8 @@ def _phase1_sync(db, user, start_token: str) -> None:
         "kind": "sync",
         # The hub's features from this run's hello: phase 2 uses a fresh client.
         "hub_features": sorted(client.peer_features),
+        "settled": sorted(settled),
+        "reconcile": sorted(pending),
         "push": push_summary,
         "pull": pull_plan.summary(),
         "up": {"created": _sum_counts(push_summary.get("created")),
@@ -1333,6 +1418,7 @@ def _phase1_sync(db, user, start_token: str) -> None:
         watermark = pushed_watermark(db, uid)      # as the last sync left it
         held = {tuple(entry[:2]) for entry in pull_plan.deferred or []}
         _complete_empty_sync(db, uid, rev_at_export, server_rev, hold_cursor=bool(held))
+        note_reconciled_features(db, user, settled if held else settled | pending)
         # Nothing to merge is still a completed sync, so it heals too: a file
         # lost out of band shows up in no plan, only here.
         def tick():
@@ -1476,6 +1562,13 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
     # --- pull (fetch → plan → apply), re-fetched on plan_stale/sync_running ---
     pull_payload = _retry_transient(
         lambda: client.changes(since_rev=server_cursor, exclude_revs=push_revs, with_files=True))
+    pending = parse_features(summary.get("reconcile"))
+    gaps = _retry_transient(
+        lambda: _hub_gaps(db, user, client, pending)) if pending else []
+    # Asked after the push: a value the hub still lacks did not arrive.
+    if gaps is None or any(theirs.get(column) is None for _m, column, _o, theirs in gaps):
+        pending = frozenset()
+    add_gap_records(pull_payload, gaps or [], mine=False)
     pull_plan = plan_merge(db, user, pull_payload, side="local", offset_seconds=offset,
                            allow_mass_delete=allow_pull)
     if pull_plan.refused:
@@ -1548,6 +1641,9 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
     db.commit()
     if not result.deferred:
         _release_cursor(db, uid, server_rev)
+    settled = parse_features(summary.get("settled"))
+    note_reconciled_features(
+        db, user, settled if deferred or result.deferred else settled | pending)
 
     _touch(uid, start_token, phase=PHASE_DONE, progress=1.0, phase_label=PHASE_DONE,
            result={"up": {"created": _sum_counts(hub_result.get("result", {}).get("created")),

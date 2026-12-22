@@ -45,7 +45,7 @@ from nova.record_links import (
 from nova.helpers import (
     get_db, allowed_file, safe_float, safe_int,
     save_log_to_filesystem, read_log_content, dither_display,
-    remove_thumbnail, write_file_atomic, DeferredWrites, apply_usable_fields,
+    remove_thumbnail, write_file_atomic, DeferredWrites, apply_usable_fields, cap_usable_fields,
     # Moved from nova.__init__ for clean imports
     load_full_astro_context, generate_session_id,
     _compute_rig_metrics_from_components, get_ra_dec, invalidate_object_caches,
@@ -279,6 +279,7 @@ def journal_add():
             # "..._subs", so the integration total below ignores them).
             apply_usable_fields(custom_data, request.form,
                                 [cf.filter_key for cf in custom_filter_defs])
+            cap_usable_fields(custom_data, new_session)
             new_session.custom_filter_data = json.dumps(custom_data) if custom_data else None
 
             # --- Total exposure calculation (light frames + fixed + custom filters) ---
@@ -658,6 +659,7 @@ def journal_edit(session_id):
             # submitted empty field removes the key (= not sorted).
             apply_usable_fields(custom_data, request.form,
                                 [cf.filter_key for cf in custom_filter_defs])
+            cap_usable_fields(custom_data, session_to_edit)
             session_to_edit.custom_filter_data = json.dumps(custom_data) if custom_data else None
     
             # Project logic (Multi-value safe)

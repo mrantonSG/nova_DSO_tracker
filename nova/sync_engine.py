@@ -289,6 +289,9 @@ BLOCKED_PROJECT_LINK = "project_link_dropped"
 # note_owed_files). It lives in the user's staging directory, beside the staged
 # bytes it describes; its name is not a digest, so staged_index() skips it.
 OWED_FILENAME = "owed.json"
+# A client's note of the gated features it has reconciled with its hub (see
+# reconciled_features). Same directory, same reason for the name.
+FEATURES_FILENAME = "features.json"
 
 # --- Action ops --------------------------------------------------------------
 
@@ -967,6 +970,9 @@ class Action:
     before: dict = field(default_factory=dict)
     # The links the row held before the apply: {(table, column): value}.
     links: dict = field(default_factory=dict)
+    # Keep values' stamp although `changed`: the write adds a value the record
+    # lacked, it does not make the record newer (see _absent_values).
+    keep_stamp: bool = False
 
 
 @dataclass
@@ -1102,6 +1108,9 @@ class MergeResult:
     # apply_download, before a byte is placed, so commit_staged_files needs this
     # to tell a download whose files were lost from a pull whose were.
     snapshot_rev: Optional[int] = None
+    # Values a download kept because the hub's record came without them. The hub
+    # does not have them yet, so the next sync has to reconcile.
+    kept_values: int = 0
     # The hub rev a pull consumed. A pull's cursor also only advances once its
     # files are placed (commit_staged_files), so the pull path carries its
     # server_rev here the same way a download carries snapshot_rev.
@@ -1618,7 +1627,7 @@ def sweep_sync_leftovers(user, *, instance_path: str = None, now: float = None) 
     staging = os.path.join(root, STAGING_DIRNAME, str(getattr(user, "id", "0") or "0"))
     owed = {str(entry.get("sha256") or "") for entry in load_owed_files(user, instance_path)}
     for name in _listdir(staging):
-        if name == OWED_FILENAME or UPLOAD_TMP_MARKER in name:
+        if name in (OWED_FILENAME, FEATURES_FILENAME) or UPLOAD_TMP_MARKER in name:
             continue
         if name.partition(".")[0] in owed:
             continue
@@ -2712,6 +2721,123 @@ def server_untouched(db, user_id) -> bool:
     return not found
 
 
+# --- Reconciling a gated feature ---------------------------------------------
+#
+# While one of two peers does not know a gated column, its values are left out
+# of every payload and the watermarks still move past their records. So the
+# first sync on which both peers advertise the feature has to compare the
+# column itself, once. sync_job does that with records that carry only the key,
+# the stamp and the column (add_gap_records); the merge treats them like any other
+# record: newest wins between two values, and a value always fills a NULL.
+#
+# "Once" is a note in a file, not a column: it is valid only for the pairing
+# and the very sync that wrote it. No note, another pairing, or a sync by a
+# version that does not write it (last_sync_at has moved on) all read as "not
+# reconciled yet", which costs one comparison and never a value.
+
+def _feature_note(db, user) -> Optional[dict]:
+    """What identifies the pairing and its last completed sync, or None."""
+    state = db.scalars(select(SyncState).where(SyncState.user_id == user.id)).first()
+    if state is None or state.last_sync_at is None:
+        return None
+    return {"server_url": state.server_url, "paired_at": to_iso(state.paired_at),
+            "last_sync_at": to_iso(state.last_sync_at)}
+
+
+def _feature_file(user, instance_path: str = None) -> str:
+    return os.path.join(os.path.dirname(_owed_file(user, instance_path)),
+                        FEATURES_FILENAME)
+
+
+def reconciled_features(db, user, instance_path: str = None) -> frozenset:
+    """The features this client has reconciled with the hub it is paired with."""
+    try:
+        with open(_feature_file(user, instance_path), "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return frozenset()
+    note = _feature_note(db, user)
+    if not isinstance(data, dict) or note is None:
+        return frozenset()
+    if any(data.get(name) != value for name, value in note.items()):
+        return frozenset()
+    return parse_features(data.get("features"))
+
+
+def note_reconciled_features(db, user, features, instance_path: str = None) -> None:
+    """Record `features` as reconciled. Only after a sync has fully succeeded
+    and its watermarks are committed."""
+    note = _feature_note(db, user)
+    if note is None:
+        return
+    text_out = json.dumps(dict(note, features=sorted(features)))
+    write_file_atomic(_feature_file(user, instance_path),
+                      lambda tmp: _write_text(tmp, text_out))
+
+
+def feature_tables(features) -> tuple:
+    """The tables that hold a column of one of `features`."""
+    return tuple(sorted({model.__tablename__ for feature in features
+                         for model, _column in FEATURE_COLUMNS.get(feature, ())}))
+
+
+def feature_gaps(db, user, hub_records, features) -> list:
+    """Every record both sides hold whose gated column differs, as
+    (model, column, this side's record, the hub's record)."""
+    gaps = []
+    for feature in sorted(features):
+        for model, column in FEATURE_COLUMNS.get(feature, ()):
+            theirs = {natural_key(model, r): r
+                      for r in hub_records.get(model.__tablename__) or []
+                      if isinstance(r, dict)}
+            for row in _load_rows(db, model, user.id):
+                other = theirs.get(row_key(model, row))
+                if other is not None and getattr(row, column) != other.get(column):
+                    gaps.append((model, column, record_to_payload(model, row), other))
+    return gaps
+
+
+def add_gap_records(payload, gaps, *, mine: bool) -> None:
+    """Add to a push (`mine`) or pull payload the values it lacks, in place.
+
+    A record the payload already carries in full is left as it is. What is
+    added holds the key, the stamp and the column, nothing else, so it can
+    never carry an older copy of the record's other fields.
+    """
+    for model, column, ours, theirs in gaps:
+        record = ours if mine else theirs
+        if record.get(column) is None:
+            continue
+        key_column = _KEY_COLUMN[model]
+        rows = payload.setdefault("records", {}).setdefault(model.__tablename__, [])
+        found = next((r for r in rows
+                      if natural_key(model, r) == natural_key(model, record)), None)
+        if found is None:
+            found = {key_column: record[key_column],
+                     KEY_CHANGED_AT: record[KEY_CHANGED_AT]}
+            rows.append(found)
+        found.setdefault(column, record[column])
+
+
+def _absent_values(model: type, record: Mapping[str, Any], existing) -> tuple:
+    """(fills, keeps) between an incoming record and the row it meets.
+
+    fills: the NULL_MEANS_ABSENT values the record has and the row has not.
+    keeps: whether the row has one the record explicitly has not (a sender that
+    does not know the column leaves the key out, and is told nothing).
+    """
+    fills, keeps = {}, False
+    for column in NULL_MEANS_ABSENT.get(model, ()):
+        if column not in record:
+            continue
+        stored = getattr(existing, column, None)
+        if stored is None and record[column] is not None:
+            fills[column] = record[column]
+        elif stored is not None and record[column] is None:
+            keeps = True
+    return fills, keeps
+
+
 # --- Pairing, lock, preconditions -------------------------------------------
 
 def start_pairing(db, user, *, server_url: str, token: str = None,
@@ -3752,6 +3878,9 @@ def _plan_record(db, builder: _Builder, model: type, record: dict, index: dict,
         refusals.append(Refusal(code, {"table": table}))
         return
 
+    if (model in NULL_MEANS_ABSENT and index.get(table, {}).get(key) is None
+            and UNIQUE_KEY[model] not in record):
+        return  # a gap record (see add_gap_records) whose row is gone by now
     if (model is Project and index.get(table, {}).get(key) is None
             and _project_is_foreign(db, builder, key)):
         # Another account here already owns this id. The project is left out,
@@ -3944,15 +4073,30 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
     take = incoming_at > local_at or (
         incoming_at == local_at and builder.side == "local"
     )
+    fills, keeps = _absent_values(model, record, existing)
     if not take:
+        if fills:
+            # The row stays, and gets the value it never had. Under the hub's
+            # "changed" rev, so every client is told, the sender included (it
+            # may lack the rest of this row). Here, only if the row has local
+            # changes to push anyway: otherwise the hub has all of it already.
+            builder.add(Action(
+                OP_UPDATE, table, key, not builder.unchanged_since_sync(existing),
+                dict(fills, sync_changed_at=existing.sync_changed_at),
+                existing.id, _identity_values(model, existing),
+                _row_links(model, existing), keep_stamp=True))
+            builder.count_updated(table)
         builder.conflicts.append(Conflict(
             table, key, "kept_local",
             {"incoming_at": to_iso(incoming_at), "local_at": to_iso(local_at)},
         ))
         return
-    builder.add(Action(OP_UPDATE, table, key, decided, values, existing.id,
+    # A hub that takes the record but keeps a value the sender lacks hands the
+    # result back: under the verbatim rev the sender would never see the value.
+    back = keeps and not decided and builder.side == "server"
+    builder.add(Action(OP_UPDATE, table, key, decided or back, values, existing.id,
                        _identity_values(model, existing),
-                       _row_links(model, existing)))
+                       _row_links(model, existing), keep_stamp=back))
     builder.count_updated(table)
 
 
@@ -4607,7 +4751,7 @@ def _write_row(db, conn, model: type, action: Action, rev: Optional[int],
     # it in values, offset-corrected). Anything the receiver decided is stamped
     # now: its decision is what the stamp describes.
     stamp = values.pop("sync_changed_at", None)
-    if stamp is None or action.changed:
+    if stamp is None or (action.changed and not action.keep_stamp):
         stamp = utc_now()
     values["sync_changed_at"] = stamp
     values["sync_rev"] = rev
@@ -5202,6 +5346,15 @@ def apply_download(db, plan: DownloadPlan, *, user=None) -> MergeResult:
 
     conn = db.connection()
 
+    # What the hub may not have: a value whose NULL means "never had one".
+    # Kept for the records the snapshot brings back without it.
+    kept: dict[type, dict] = {}
+    for model, columns in NULL_MEANS_ABSENT.items():
+        for row in _load_rows(db, model, uid):
+            have = {c: getattr(row, c) for c in columns if getattr(row, c) is not None}
+            if have:
+                kept.setdefault(model, {})[row_key(model, row)] = have
+
     # Wipe. Children explicitly: PRAGMA foreign_keys is off, so no cascade
     # fires. The marker is written before the apply's rev, so a download can
     # never trip the local_replaced refusal it would otherwise create.
@@ -5267,6 +5420,11 @@ def apply_download(db, plan: DownloadPlan, *, user=None) -> MergeResult:
                 _report_dropped_links(result.blocked, dropped_links, dropped,
                                       skip=foreign)
             values = _record_values(model, record)
+            for column, value in kept.get(model, {}).get(
+                    natural_key(model, record), {}).items():
+                if column not in values:
+                    values[column] = value
+                    result.kept_values += 1
             values[KEY_HORIZON] = record.get(KEY_HORIZON)
             values[KEY_PROJECT_IDS] = record.get(KEY_PROJECT_IDS)
             # The hub's stamp, moved into this instance's clock exactly as a

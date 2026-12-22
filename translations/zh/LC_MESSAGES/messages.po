@@ -8660,6 +8660,30 @@ msgstr "尚无计划"
 msgid "Add a plan"
 msgstr "添加计划"
 
+#: templates/_plan_status.html:24
+msgid "colour camera"
+msgstr "彩色相机"
+
+#: templates/_plan_status.html:24
+msgid "custom"
+msgstr "自定义"
+
+#: templates/_journal_section.html:2943
+msgid "Colour-camera filter (e.g. L-Extreme)"
+msgstr "彩色相机滤镜（例如 L-Extreme）"
+
+#: templates/_journal_section.html:2944
+msgid "Target hours"
+msgstr "目标小时数"
+
+#: templates/_journal_section.html:2953
+msgid "+ Add filter"
+msgstr "+ 添加滤镜"
+
+#: templates/_journal_section.html:2954
+msgid "This filter is already in the plan."
+msgstr "该滤镜已在计划中。"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "刷新建议"
 

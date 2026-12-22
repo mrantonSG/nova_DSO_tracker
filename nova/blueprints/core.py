@@ -30,7 +30,7 @@ from flask import (
 from flask_babel import gettext as _
 from flask_login import current_user, login_required, login_user, logout_user
 
-from nova.blueprints.projects import _build_project_exposure_summary
+from nova.blueprints.projects import _build_project_exposure_summary, _osc_filter_suggestions
 
 # =============================================================================
 # Nova Package Imports (no circular import)
@@ -2253,6 +2253,7 @@ def graph_dashboard(object_name):
         project_journal_html_fields = {}
         total_integration_str_journal = "0h 0m"
         project_exposure_summary = {'filters': [], 'grand_total_sec': 0, 'status': None}
+        osc_filter_suggestions = []
 
         # A: Handle Session Selection
         if requested_session_id:
@@ -2336,6 +2337,7 @@ def graph_dashboard(object_name):
                     project_sessions_db,
                     exposure_plan=selected_project_data_journal.exposure_plan,
                     user_id=user.id)
+                osc_filter_suggestions = _osc_filter_suggestions(db, user.id)
 
         # (The rest of grouping logic is unchanged)
         all_projects_for_user = db.query(Project).filter_by(user_id=user.id).order_by(Project.name).all()
@@ -2626,6 +2628,7 @@ def graph_dashboard(object_name):
                                total_integration_str_journal=total_integration_str_journal,
                                current_project_id=requested_project_id_journal,
                                project_exposure_summary=project_exposure_summary,
+                               osc_filter_suggestions=osc_filter_suggestions,
 
                                project_statuses=["In Planning", "In Progress", "Completed", "On Hold", "Abandoned"],
                                is_project_active=object_main_details.get('ActiveProject', False),

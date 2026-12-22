@@ -244,7 +244,7 @@ def test_status_with_a_plan(client, db_session):
     assert "--filter-" not in block           # plan rows are coloured by status, not filter
 
     flat = re.sub(r"\s+", " ", block)
-    assert "Total</span> <span class=\"plan-status-total-figures\">2h 30m / 4h 20m · 58%" in flat
+    assert "Total</span> <span class=\"plan-status-total-figures\">2h 30m / 4h 20m · 57%" in flat   # 57.7, rounded down
     assert "Captured 2h 56m · 2 subs rejected · 2 sessions not sorted" in flat
     assert "No plan yet" not in block
     assert ".0h" not in block and ".0m" not in block
@@ -348,3 +348,107 @@ def test_report_without_a_plan_keeps_the_totals_table(su_client_logged_in, db_se
     assert "data-table-mini plan-totals-table" in flat
     assert '<td class="plan-num">50m</td>' in flat
     assert "No plan yet" not in html
+
+
+# =============================================================================
+# Audit follow-ups
+# =============================================================================
+
+def test_session_view_caps_a_stored_count_above_the_subs(client, db_session):
+    s = _session(db_session, _user(db_session), date(2026, 1, 11),
+                 number_of_subs_light=20, exposure_time_per_sub_sec=60,
+                 filter_Ha_subs=5, filter_Ha_exposure_sec=300,
+                 custom={"filter_Ha_usable": 9, "light_usable": 21})
+    view = _section(_page(client, f"session_id={s.id}"), 'id="acq-tab"',
+                    'id="journal-detail-form"')
+    assert "5 / 5 subs x" in re.sub(r"\s+", " ", view)
+    assert "20 / 20" in view and "9 / 5" not in view and "21 / 20" not in view
+
+
+def test_total_is_99_percent_until_every_target_is_reached(client, db_session):
+    user = _user(db_session)
+    p = _project(db_session, user, plan=json.dumps({"Ha": 1000}))
+    _session(db_session, user, date(2026, 1, 1), project=p,
+             filter_Ha_subs=997, filter_Ha_exposure_sec=60)
+    assert "· 99%" in _overview(_page(client, f"project_id={p.id}"))
+    _session(db_session, user, date(2026, 1, 2), project=p,
+             filter_Ha_subs=3, filter_Ha_exposure_sec=60)
+    assert "· 100%" in _overview(_page(client, f"project_id={p.id}"))
+
+
+def _same_name_project(db_session, plan='{"Ha": 60}'):
+    user = _user(db_session)
+    db_session.add(UserCustomFilter(user_id=user.id, filter_key="custom_ha", filter_label="Ha"))
+    p = _project(db_session, user, plan=plan)
+    _session(db_session, user, date(2026, 1, 1), project=p,
+             filter_Ha_subs=1, filter_Ha_exposure_sec=60, number_of_subs_light=1,
+             exposure_time_per_sub_sec=60, filter_used_session="Ha",
+             filter_R_subs=1, filter_R_exposure_sec=60,
+             custom={"filter_custom_ha_subs": 1, "filter_custom_ha_exposure_sec": 60})
+    return p
+
+
+def _assert_qualified(block):
+    assert "plan-name-qualifier" not in _row(block, "Ha")
+    assert "plan-name-qualifier" not in _row(block, "R")
+    assert '<span class="plan-name-qualifier">custom</span>' in _row(block, "custom_ha")
+    assert '<span class="plan-name-qualifier">colour camera</span>' in _row(block, "osc:ha")
+
+
+def test_rows_with_the_same_name_get_a_qualifier(client, db_session):
+    p = _same_name_project(db_session)
+    html = _page(client, f"project_id={p.id}")
+    _assert_qualified(_overview(html))
+    form = _section(html, 'id="journal-project-edit-form"', "</form>")
+    assert form.count('class="plan-name-qualifier"') == 2
+
+
+def test_the_report_qualifies_same_names_too(su_client_logged_in, db_session):
+    p = _same_name_project(db_session)
+    _assert_qualified(su_client_logged_in.get(
+        f"/project/report_page/{p.id}").get_data(as_text=True))
+
+
+def test_the_totals_table_qualifies_same_names_too(client, db_session):
+    p = _same_name_project(db_session, plan=None)
+    block = _overview(_page(client, f"project_id={p.id}"))
+    assert block.count('class="plan-name-qualifier"') == 2
+
+
+def test_different_names_get_no_qualifier(client, db_session):
+    html = _page(client, f"project_id={_plan_project(db_session).id}")
+    assert 'class="plan-name-qualifier"' not in html
+
+
+def test_plan_editor_offers_to_add_a_filter_by_name(client, db_session):
+    p = _plan_project(db_session)
+    user = _user(db_session)
+    _session(db_session, user, date(2026, 1, 5), filter_used_session='<b>"D2"</b>')
+    form = _section(_page(client, f"project_id={p.id}"), 'id="journal-project-edit-form"', "</form>")
+    assert 'data-action="plan-add-filter"' in form
+    options = re.findall(r'<option value="([^"]*)">', _section(form, "<datalist", "</datalist>"))
+    assert "&lt;b&gt;&#34;D2&#34;&lt;/b&gt;" in options
+    assert "L-Extreme" not in options                    # has a field already
+    # the clone source sits in a <template>: nothing of it is submitted
+    assert "plan_new_" not in form
+
+
+def test_a_target_added_by_name_is_saved_shown_and_escaped(client, db_session):
+    user = _user(db_session)
+    p = _project(db_session, user)
+    client.post(f"/project/{p.id}", data={
+        "name": "Plan UI", "status": "In Progress", "target_object_id": "M42",
+        "exposure_plan_present": "1", "plan_new_name_0": "<i>L-eX</i>", "plan_new_hours_0": "2"})
+    html = _page(client, f"project_id={p.id}")
+    assert "&lt;i&gt;L-eX&lt;/i&gt;" in _row(_overview(html), "osc:ilexi")
+    assert "<i>L-eX</i>" not in html
+    assert _value(_input(html, "plan_target_osc:ilexi")) == "2"
+
+
+def test_done_is_dark_green_on_screen_only(client, db_session):
+    css = _page(client, "add=true")
+    for rule in (".plan-status-row.is-done { --plan-color: #6dcab0; }",
+                 ".plan-status-done { color: #6dcab0; }"):
+        assert len(re.findall(r'@media screen \{[^{}]*\[data-theme="dark"\] ' + re.escape(rule),
+                              css)) == 1
+        assert css.count(rule) == 1

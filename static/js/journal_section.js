@@ -1592,6 +1592,76 @@
         }
     }
 
+    // --- Project plan: targets added by colour-camera filter name ---
+    // The same rule as osc_filter_plan_key (nova/helpers.py). Only used to spot a
+    // duplicate while typing: the server makes the key from the submitted name.
+    function planFilterKey(name) {
+        const kept = Array.from(name.trim().toLowerCase().replace(/ß/g, 'ss'))
+            .filter(ch => /[\p{L}\p{N}]/u.test(ch)).join('');
+        return 'osc:' + (kept || 'light');
+    }
+
+    function addPlanFilterRow() {
+        const template = document.getElementById('plan-new-filter-template');
+        const list = document.querySelector('[data-plan-new-filters]');
+        if (!template || !list) return;
+        const row = template.content.firstElementChild.cloneNode(true);
+        const n = Number(list.dataset.next || 0);
+        list.dataset.next = n + 1;
+        row.querySelector('[data-plan-new-name]').name = 'plan_new_name_' + n;
+        row.querySelector('[data-plan-new-hours]').name = 'plan_new_hours_' + n;
+        list.appendChild(row);
+        setPlanAddMessage(false);
+        row.querySelector('[data-plan-new-name]').focus();
+    }
+
+    function setPlanAddMessage(duplicate) {
+        const msg = document.querySelector('[data-plan-add-msg]');
+        if (msg) msg.textContent = duplicate ? msg.dataset.duplicate : '';
+    }
+
+    // Name and hours go together: one without the other would be dropped on save.
+    function syncPlanFilterRow(row) {
+        const name = row.querySelector('[data-plan-new-name]');
+        const hours = row.querySelector('[data-plan-new-hours]');
+        hours.required = name.value.trim() !== '';
+        name.required = hours.value !== '';
+    }
+
+    // A filter that already has a field: go there instead of having it twice.
+    function mergeDuplicatePlanFilter(row) {
+        const name = row.querySelector('[data-plan-new-name]');
+        const hours = row.querySelector('[data-plan-new-hours]');
+        setPlanAddMessage(false);
+        if (!name.value.trim()) return;
+        const key = planFilterKey(name.value);
+        let target = Array.from(row.closest('form').querySelectorAll('input[name^="plan_target_osc:"]'))
+            .find(input => input.name === 'plan_target_' + key);
+        if (!target) {
+            const twin = Array.from(row.parentElement.children).find(other => other !== row
+                && other.querySelector('[data-plan-new-name]').value.trim()
+                && planFilterKey(other.querySelector('[data-plan-new-name]').value) === key);
+            target = twin && twin.querySelector('[data-plan-new-hours]');
+        }
+        if (!target) return;
+        if (!target.value) target.value = hours.value;
+        row.remove();
+        setPlanAddMessage(true);
+        target.focus();
+    }
+
+    function attachPlanFilterDelegation() {
+        document.addEventListener('input', function(e) {
+            const row = e.target.closest('.plan-new-filter');
+            if (row) syncPlanFilterRow(row);
+        });
+        document.addEventListener('change', function(e) {
+            if (e.target.matches('[data-plan-new-name]')) {
+                mergeDuplicatePlanFilter(e.target.closest('.plan-new-filter'));
+            }
+        });
+    }
+
     // --- Event Delegation ---
     function attachClickDelegation() {
         document.addEventListener('click', function(e) {
@@ -1641,6 +1711,15 @@
                     console.log('[JOURNAL_SECTION] toggle-project-edit:', actionBtn.dataset.enable);
                     e.preventDefault();
                     toggleJournalProjectEdit(actionBtn.dataset.enable === 'true');
+                    break;
+                case 'plan-add-filter':
+                    e.preventDefault();
+                    addPlanFilterRow();
+                    break;
+                case 'plan-remove-filter':
+                    e.preventDefault();
+                    actionBtn.closest('.plan-new-filter').remove();
+                    setPlanAddMessage(false);
                     break;
                 case 'load-session':
                     console.log('[JOURNAL_SECTION] load-session:', actionBtn.dataset.url);
@@ -1807,6 +1886,7 @@
     // --- Initialization ---
     document.addEventListener('DOMContentLoaded', function() {
         attachClickDelegation();
+        attachPlanFilterDelegation();
         attachFormListeners();
         attachInputListeners();
         attachFormTabListeners();
