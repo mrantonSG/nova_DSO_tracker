@@ -8616,6 +8616,72 @@ msgid ""
 "No imaging opportunities found for your pinned objects or active projects."
 msgstr "ピン留めした天体やアクティブなプロジェクトに対する撮像の機会が見つかりませんでした。"
 
+#: templates/_journal_section.html:3068 templates/_journal_section.html:3090
+#: templates/_journal_section.html:3100 templates/_journal_section.html:3131
+#: templates/_journal_section.html:3306 templates/_plan_status.html:77
+msgid "Usable"
+msgstr "使用可能"
+
+#: templates/_journal_section.html:3172
+msgid "Session total"
+msgstr "セッション合計"
+
+#: templates/_journal_section.html:3174
+msgid "Leave empty if not sorted yet — all subs count."
+msgstr "まだ選別していない場合は空欄のままにしてください。すべての Subs がカウントされます。"
+
+#: templates/_journal_section.html:2760 templates/_journal_section.html:2853
+#: templates/project_report.html:889
+msgid "Plan"
+msgstr "計画"
+
+#: templates/_journal_section.html:2866
+msgid "Hours of usable data per filter. Empty = no target."
+msgstr "フィルターごとの使用可能データの時間数。空欄 = 目標なし。"
+
+#: templates/_plan_status.html:23
+#, python-format
+msgid "Captured %(time)s"
+msgstr "撮影済み %(time)s"
+
+#: templates/_plan_status.html:24
+#, python-format
+msgid "%(num)d sub rejected"
+msgid_plural "%(num)d subs rejected"
+msgstr[0] "除外した Subs %(num)d 枚"
+
+#: templates/_plan_status.html:25
+#, python-format
+msgid "%(num)d session not sorted"
+msgid_plural "%(num)d sessions not sorted"
+msgstr[0] "未選別のセッション %(num)d 件"
+
+#: templates/_plan_status.html:45
+#, python-format
+msgid "%(time)s to go"
+msgstr "残り %(time)s"
+
+#: templates/_plan_status.html:49
+msgid "done"
+msgstr "完了"
+
+#: templates/_plan_status.html:53
+#, python-format
+msgid "%(time)s usable"
+msgstr "使用可能 %(time)s"
+
+#: templates/_plan_status.html:85
+msgid "mixed"
+msgstr "混在"
+
+#: templates/_plan_status.html:103
+msgid "No plan yet"
+msgstr "まだ計画がありません"
+
+#: templates/_plan_status.html:104
+msgid "Add a plan"
+msgstr "計画を追加"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "更新提案"
 

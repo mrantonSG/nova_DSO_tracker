@@ -1,0 +1,126 @@
+{# Project plan status: shared by the journal project Overview tab and the printable
+   project report. Data: the 'status' block of _build_project_exposure_summary
+   (nova/blueprints/projects.py). Each page styles the classes in its own <style>. #}
+
+{# Whole minutes as "6h 30m", "10h" or "45m" (never "6.0h"). #}
+{% macro fmt_dur(minutes) -%}
+{%- set total = (minutes or 0) | round | int -%}
+{%- set h = total // 60 -%}
+{%- set m = total % 60 -%}
+{%- if h and m -%}{{ h }}h {{ m }}m{%- elif h -%}{{ h }}h{%- else -%}{{ m }}m{%- endif -%}
+{%- endmacro %}
+
+{# The filter identity colour token of a plan key; custom and OSC filters share one.
+   Only for the no-plan totals table: plan rows are coloured by status, in CSS. #}
+{% macro filter_color(key) -%}
+{%- set tokens = {'L': 'l', 'R': 'r', 'G': 'g', 'B': 'b', 'Ha': 'ha', 'OIII': 'oiii', 'SII': 'sii'} -%}
+var(--filter-{{ tokens.get(key, 'custom') }})
+{%- endmacro %}
+
+{# Muted "Captured 12h 40m · 21 subs rejected · 1 session not sorted"; parts that are 0 are left out.
+   The no-plan table already ends in a Grand Total, so it leaves out "Captured". #}
+{% macro plan_status_meta(totals, with_captured=True) -%}
+{%- set parts = [] -%}
+{%- if with_captured and totals.captured_min | round | int > 0 -%}{%- set _x = parts.append(_('Captured %(time)s', time=fmt_dur(totals.captured_min))) -%}{%- endif -%}
+{%- if totals.rejected_subs -%}{%- set _x = parts.append(ngettext('%(num)d sub rejected', '%(num)d subs rejected', totals.rejected_subs)) -%}{%- endif -%}
+{%- if totals.unsorted_sessions -%}{%- set _x = parts.append(ngettext('%(num)d session not sorted', '%(num)d sessions not sorted', totals.unsorted_sessions)) -%}{%- endif -%}
+{%- if parts -%}<div class="plan-status-meta">{{ parts | join(' · ') }}</div>{%- endif -%}
+{%- endmacro %}
+
+{# Bar of a row with a target. Scale = max(target, usable): the marker sits at the target,
+   usable time beyond it is the lighter extra segment. The marker is outside the track,
+   which clips its content to the rounded ends. #}
+{% macro plan_status_bar(usable, target) -%}
+{%- set usable = usable or 0 -%}
+{%- set scale = [target, usable] | max -%}
+{%- set fill_pct = (([usable, target] | min) * 100 / scale) | round(1) if scale > 0 else 0 -%}
+{%- set target_pct = (target * 100 / scale) | round(1) if scale > 0 else 100 -%}
+<span class="plan-status-bar" aria-hidden="true">
+    <span class="plan-status-track">
+        <span class="plan-status-fill" style="width: {{ fill_pct }}%;"></span>
+        {%- if target_pct < 100 %}<span class="plan-status-extra" style="left: {{ target_pct }}%;"></span>{% endif -%}
+    </span>
+    <span class="plan-status-marker" style="left: {{ target_pct }}%;"></span>
+</span>
+{%- endmacro %}
+
+{# summary: the whole exposure summary dict. interactive: the journal page (empty-state
+   button); the report passes False and gets no controls. #}
+{% macro plan_status(summary, interactive=False, table_class='') %}
+{% set st = summary.status %}
+{% if st and st.has_plan %}
+<div class="plan-status">
+    <ul class="plan-status-rows">
+        {% for f in st.filters %}
+        <li class="plan-status-row{% if not f.target_min %} is-untargeted{% elif not f.remaining_min %} is-done{% endif %}" data-filter-key="{{ f.key }}">
+            <span class="plan-status-dot" aria-hidden="true"></span>
+            <span class="plan-status-name">{{ f.name }}</span>
+            {% if f.target_min %}
+            {{ plan_status_bar(f.usable_min, f.target_min) }}
+            <span class="plan-status-figures">{{ fmt_dur(f.usable_min) }} / {{ fmt_dur(f.target_min) }}</span>
+            <span class="plan-status-note">
+                {%- if f.remaining_min -%}
+                    {{ _('%(time)s to go', time=fmt_dur(f.remaining_min | round(0, 'ceil'))) }}
+                    {%- if f.subs_needed and f.latest_exposure_sec %} · {{ f.subs_needed }} × {{ f.latest_exposure_sec }}s{% endif -%}
+                {%- else -%}
+                    {%- set over = (f.usable_min - f.target_min) | round | int -%}
+                    <span class="plan-status-done">{{ _('done') }}{% if over > 0 %} +{{ fmt_dur(over) }}{% endif %}</span>
+                {%- endif -%}
+            </span>
+            {% else %}
+            <span class="plan-status-note plan-status-note--wide">{{ _('%(time)s usable', time=fmt_dur(f.usable_min)) }}</span>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    <div class="plan-status-total">
+        <span class="plan-status-total-label">{{ _('Total') }}</span>
+        <span class="plan-status-total-figures">{{ fmt_dur(st.totals.usable_capped_min) }} / {{ fmt_dur(st.totals.target_min) }} · {{ (st.totals.percent or 0) | round | int }}%</span>
+    </div>
+    {{ plan_status_meta(st.totals) }}
+</div>
+{% else %}
+{# No plan: the per-filter totals as before, with usable time when subs were rejected. #}
+{% set usable_by_key = {} %}
+{% if st %}{% for f in st.filters %}{% set _x = usable_by_key.update({f.key: f.usable_min}) %}{% endfor %}{% endif %}
+{% set show_usable = st and st.totals.rejected_subs %}
+{% if summary.filters %}
+<table class="{{ table_class }} plan-totals-table">
+    <thead>
+        <tr>
+            <th>{{ _('Filter') }}</th>
+            <th style="text-align:right">{{ _('Subs') }}</th>
+            <th style="text-align:right">{{ _('Per Sub') }}</th>
+            <th style="text-align:right">{{ _('Integration') }}</th>
+            {% if show_usable %}<th style="text-align:right">{{ _('Usable') }}</th>{% endif %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for f in summary.filters %}
+        <tr>
+            <td><span class="plan-status-dot" style="--plan-color: {{ filter_color(f.key) }};" aria-hidden="true"></span>{{ f.name }}</td>
+            <td class="plan-num">{{ f.subs }}</td>
+            <td class="plan-num">{% if f.mixed_duration %}{{ _('mixed') }}{% elif f.exposure_sec %}{{ f.exposure_sec }}s{% else %}—{% endif %}</td>
+            <td class="plan-num">{{ fmt_dur(f.total_sec / 60) }}</td>
+            {% if show_usable %}<td class="plan-num">{{ fmt_dur(usable_by_key.get(f.key, f.total_sec / 60)) }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+    </tbody>
+    <tfoot>
+        <tr>
+            <td colspan="3"><strong>{{ _('Grand Total') }}</strong></td>
+            <td class="plan-num"><strong>{{ fmt_dur(summary.grand_total_sec / 60) }}</strong></td>
+            {% if show_usable %}<td class="plan-num"><strong>{{ fmt_dur(st.totals.usable_min) }}</strong></td>{% endif %}
+        </tr>
+    </tfoot>
+</table>
+{% if st %}{{ plan_status_meta(st.totals, with_captured=False) }}{% endif %}
+{% endif %}
+{% if interactive %}
+<div class="plan-empty">
+    <span class="plan-empty-text">{{ _('No plan yet') }}</span>
+    <button type="button" class="inline-button-ghost" data-action="toggle-project-edit" data-enable="true">{{ _('Add a plan') }}</button>
+</div>
+{% endif %}
+{% endif %}
+{% endmacro %}

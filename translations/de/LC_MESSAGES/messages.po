@@ -9037,6 +9037,74 @@ msgstr ""
 "Für Ihre angepinnten Objekte und aktiven Projekte wurden keine "
 "Aufnahmefenster gefunden."
 
+#: templates/_journal_section.html:3068 templates/_journal_section.html:3090
+#: templates/_journal_section.html:3100 templates/_journal_section.html:3131
+#: templates/_journal_section.html:3306 templates/_plan_status.html:77
+msgid "Usable"
+msgstr "Verwendbar"
+
+#: templates/_journal_section.html:3172
+msgid "Session total"
+msgstr "Summe der Sequenz"
+
+#: templates/_journal_section.html:3174
+msgid "Leave empty if not sorted yet — all subs count."
+msgstr "Leer lassen, solange noch nicht aussortiert – dann zählen alle Subs."
+
+#: templates/_journal_section.html:2760 templates/_journal_section.html:2853
+#: templates/project_report.html:889
+msgid "Plan"
+msgstr "Plan"
+
+#: templates/_journal_section.html:2866
+msgid "Hours of usable data per filter. Empty = no target."
+msgstr "Stunden verwendbarer Daten pro Filter. Leer = kein Ziel."
+
+#: templates/_plan_status.html:23
+#, python-format
+msgid "Captured %(time)s"
+msgstr "Aufgenommen %(time)s"
+
+#: templates/_plan_status.html:24
+#, python-format
+msgid "%(num)d sub rejected"
+msgid_plural "%(num)d subs rejected"
+msgstr[0] "%(num)d Sub verworfen"
+msgstr[1] "%(num)d Subs verworfen"
+
+#: templates/_plan_status.html:25
+#, python-format
+msgid "%(num)d session not sorted"
+msgid_plural "%(num)d sessions not sorted"
+msgstr[0] "%(num)d Sequenz nicht aussortiert"
+msgstr[1] "%(num)d Sequenzen nicht aussortiert"
+
+#: templates/_plan_status.html:45
+#, python-format
+msgid "%(time)s to go"
+msgstr "noch %(time)s"
+
+#: templates/_plan_status.html:49
+msgid "done"
+msgstr "erledigt"
+
+#: templates/_plan_status.html:53
+#, python-format
+msgid "%(time)s usable"
+msgstr "%(time)s verwendbar"
+
+#: templates/_plan_status.html:85
+msgid "mixed"
+msgstr "gemischt"
+
+#: templates/_plan_status.html:103
+msgid "No plan yet"
+msgstr "Noch kein Plan"
+
+#: templates/_plan_status.html:104
+msgid "Add a plan"
+msgstr "Plan anlegen"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Vorschläge aktualisieren"
 

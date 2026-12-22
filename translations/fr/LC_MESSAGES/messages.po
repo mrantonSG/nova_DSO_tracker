@@ -9042,6 +9042,74 @@ msgstr ""
 "Aucune opportunité d'imagerie trouvée pour vos objets épinglés ou vos "
 "projets actifs."
 
+#: templates/_journal_section.html:3068 templates/_journal_section.html:3090
+#: templates/_journal_section.html:3100 templates/_journal_section.html:3131
+#: templates/_journal_section.html:3306 templates/_plan_status.html:77
+msgid "Usable"
+msgstr "Utilisables"
+
+#: templates/_journal_section.html:3172
+msgid "Session total"
+msgstr "Total de la session"
+
+#: templates/_journal_section.html:3174
+msgid "Leave empty if not sorted yet — all subs count."
+msgstr "Laisser vide tant que le tri n'est pas fait — tous les Subs comptent."
+
+#: templates/_journal_section.html:2760 templates/_journal_section.html:2853
+#: templates/project_report.html:889
+msgid "Plan"
+msgstr "Plan"
+
+#: templates/_journal_section.html:2866
+msgid "Hours of usable data per filter. Empty = no target."
+msgstr "Heures de données utilisables par filtre. Vide = pas d'objectif."
+
+#: templates/_plan_status.html:23
+#, python-format
+msgid "Captured %(time)s"
+msgstr "Capturé %(time)s"
+
+#: templates/_plan_status.html:24
+#, python-format
+msgid "%(num)d sub rejected"
+msgid_plural "%(num)d subs rejected"
+msgstr[0] "%(num)d Sub rejeté"
+msgstr[1] "%(num)d Subs rejetés"
+
+#: templates/_plan_status.html:25
+#, python-format
+msgid "%(num)d session not sorted"
+msgid_plural "%(num)d sessions not sorted"
+msgstr[0] "%(num)d session non triée"
+msgstr[1] "%(num)d sessions non triées"
+
+#: templates/_plan_status.html:45
+#, python-format
+msgid "%(time)s to go"
+msgstr "encore %(time)s"
+
+#: templates/_plan_status.html:49
+msgid "done"
+msgstr "terminé"
+
+#: templates/_plan_status.html:53
+#, python-format
+msgid "%(time)s usable"
+msgstr "%(time)s utilisables"
+
+#: templates/_plan_status.html:85
+msgid "mixed"
+msgstr "mixte"
+
+#: templates/_plan_status.html:103
+msgid "No plan yet"
+msgstr "Pas encore de plan"
+
+#: templates/_plan_status.html:104
+msgid "Add a plan"
+msgstr "Ajouter un plan"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Suggestions de rafraîchissement"
 

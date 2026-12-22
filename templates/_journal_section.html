@@ -1547,7 +1547,7 @@
 
     /* REDESIGN pass 2: per-filter exposure table (existing inputs reused in place) */
     #journal-detail-form .filter-exposure-table {
-        --fet-cols: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 72px 52px;
+        --fet-cols: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 112px 52px;
         border: 1px solid var(--border-color, #d0cdc8);
         border-radius: 6px;
         overflow: hidden;
@@ -2014,9 +2014,228 @@
     }
     #journal-detail-form .session-image-card .field-help { margin-top: -5px; }   /* sits under the card title despite the 8px flex gap */
     #journal-detail-form trix-toolbar .trix-button-row { flex-wrap: wrap; row-gap: 4px; }   /* narrow column: wrap instead of hiding button groups */
+
+    /* Usable subs: placeholder = subs taken (muted); total cell reads "captured → usable" */
+    #journal-detail-form input.filter-usable-input::placeholder { color: var(--text-muted); opacity: 1; }
+    #journal-detail-form .filter-exp-total {
+        flex-wrap: wrap;
+        column-gap: 4px;
+        text-align: right;
+    }
+    #journal-detail-form .filter-exp-total .usable-arrow,
+    #journal-detail-form .filter-usable-figures .usable-arrow { color: var(--text-muted); }
+    #journal-detail-form .filter-usable-summary {
+        margin-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    #journal-detail-form .filter-usable-line {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+    }
+    #journal-detail-form .filter-usable-line[hidden] { display: none; }
+    #journal-detail-form .filter-usable-line--total {
+        padding-top: 6px;
+        border-top: 1px solid var(--border-light);
+    }
+    #journal-detail-form .filter-usable-figures {
+        font-family: var(--font-mono, 'DM Mono', monospace);
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--text-secondary);
+    }
+    #journal-detail-form .filter-usable-help { margin-top: 8px; }
+
+    /* Project plan: section title, editor grid, status rows, empty state */
+    .plan-section-title {
+        margin: 0 0 14px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border-light);
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: var(--text-muted);
+    }
+    [data-theme="dark"] .plan-section-title { color: var(--text-secondary); }
+
+    #journal-project-edit-form { container-type: inline-size; }
+    #journal-project-edit-form .plan-editor-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 14px 16px;
+        align-items: end;
+    }
+    @container (max-width: 760px) {
+        #journal-project-edit-form .plan-editor-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+    @container (max-width: 480px) {
+        #journal-project-edit-form .plan-editor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    #journal-project-edit-form .plan-target-field { min-width: 0; }
+    #journal-project-edit-form .plan-target-field label {
+        display: block;
+        width: auto;                         /* beats graph_view.css .form-group label { width: 320px } */
+        margin-bottom: 5px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+    }
+    #journal-project-edit-form .plan-target-field .field-unit {
+        margin-left: 4px;
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--text-muted);
+    }
+    #journal-project-edit-form .plan-target-field input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--border-color, #e5e2dc);
+        border-radius: 6px;
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        font-family: var(--font-mono, 'DM Mono', monospace);
+        font-size: 12px;
+    }
+    #journal-project-edit-form .plan-target-field input:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px var(--primary-bg);
+    }
+    #journal-project-edit-form .plan-editor-help {
+        margin-top: 8px;
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+
+    .plan-status-section { container-type: inline-size; }
+    .plan-status-rows { list-style: none; margin: 0; padding: 0; }
+    /* Fixed figures and note columns: every bar starts and ends at the same x */
+    .plan-status-row {
+        --plan-color: var(--primary-color);  /* status colour of dot and bar: in progress */
+        display: grid;
+        grid-template-columns: 8px minmax(48px, 110px) minmax(60px, 1fr) 144px 176px;
+        align-items: center;
+        gap: 6px 10px;
+        padding: 7px 0;
+        border-top: 1px solid var(--border-light);
+        font-size: 12px;
+    }
+    .plan-status-row:first-child { border-top: none; padding-top: 0; }
+    .plan-status-row.is-done { --plan-color: #2a9060; }
+    [data-theme="dark"] .plan-status-row.is-done { --plan-color: #6dcab0; }
+    .plan-status-row.is-untargeted { --plan-color: var(--text-muted); }
+    .plan-status-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--plan-color, var(--filter-custom));
+    }
+    .plan-totals-table .plan-status-dot { margin-right: 8px; vertical-align: 1px; }
+    .plan-status-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
+        color: var(--text-primary);
+    }
+    .plan-status-bar {
+        position: relative;                  /* no overflow here: the marker is taller than the bar */
+        display: block;
+        height: 8px;
+    }
+    .plan-status-track {
+        position: absolute;
+        inset: 0;
+        border-radius: 6px;
+        background: var(--border-light);
+        overflow: hidden;
+    }
+    .plan-status-fill,
+    .plan-status-extra {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: var(--plan-color);
+    }
+    .plan-status-fill { left: 0; }
+    .plan-status-extra { right: 0; opacity: 0.4; }   /* usable time beyond the target */
+    .plan-status-marker {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 2px;
+        margin-left: -2px;                   /* right edge on the target, so 100% stays inside the bar */
+        background: var(--text-primary);
+    }
+    .plan-status-figures,
+    .plan-status-total-figures,
+    .plan-totals-table .plan-num {
+        font-family: var(--font-mono, 'DM Mono', monospace);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+    .plan-status-figures { color: var(--text-primary); text-align: right; }
+    .plan-totals-table .plan-num { text-align: right; }
+    .plan-status-note { color: var(--text-muted); }
+    .plan-status-note--wide { grid-column: 3 / -1; }
+    .plan-status-done { color: #2a9060; font-weight: 500; }
+    [data-theme="dark"] .plan-status-done { color: #6dcab0; }
+    @container (max-width: 600px) {
+        .plan-status-row { grid-template-columns: 8px minmax(48px, 110px) minmax(60px, 1fr) 144px; }
+        .plan-status-note { grid-column: 2 / -1; }
+    }
+    @container (max-width: 340px) {          /* bar on its own line */
+        .plan-status-row { grid-template-columns: 8px minmax(0, 1fr) 144px; }
+        .plan-status-bar { grid-row: 2; grid-column: 2 / -1; }
+        .plan-status-figures { grid-row: 1; grid-column: 3; }
+    }
+    .plan-status-total {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 4px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border-color, #e5e2dc);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    .plan-status-meta {
+        margin-top: 6px;
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+    .plan-empty {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+        padding: 14px 16px;
+        border: 1px dashed var(--border-color, #e5e2dc);
+        border-radius: 8px;
+        background: var(--bg-tertiary);
+        font-size: 12px;
+        color: var(--text-muted);
+    }
+    .plan-empty .inline-button-ghost { flex: none; }
+    .plan-empty .inline-button-ghost:hover { background: var(--bg-secondary); }   /* the box is already --bg-tertiary */
 </style>
 
 {% from "macros.html" import form_group, stat_box, tab_button, detail_row %}
+{% from "_plan_status.html" import plan_status %}
 
 {# Edit-form label: text + muted unit/qualifier + optional "auto" tag. Returns markup, so form_group doesn't escape it. #}
 {% macro field_label(text, unit='', auto=False) -%}
@@ -2127,6 +2346,13 @@
                     {% endif -%}
                 {% endmacro -%}
 
+                {# Subs as "usable / taken" once the session's subs were sorted, else just the count #}
+                {% macro subs_shown(subs, usable) -%}
+                    {%- if usable is number and subs -%}{{ usable }} / {{ subs }}{%- else -%}{{ display_safe_value(subs) }}{%- endif -%}
+                {%- endmacro %}
+                {% set view_cf = entry.get('custom_filter_data_parsed') or {} %}
+                {% set view_cf = view_cf if view_cf is mapping else {} %}
+
                 <div class="detail-header view-mode">
                     <h4 id="detail-title">{{ _('Details for Session:') }} {{ entry.date_utc | date_eu }}</h4>
                     <div class="action-button-group">
@@ -2176,7 +2402,7 @@
                                     {% if has_mono_data.found %}
                                         {{ _('Multiple') }}
                                     {% else %}
-                                        {{ display_safe_value(entry.number_of_subs_light) }}{{ _('x') }}{{ display_safe_value(entry.exposure_time_per_sub_sec) }}{{ _('s') }}
+                                        {{ subs_shown(entry.number_of_subs_light, view_cf.get('light_usable')) }}{{ _('x') }}{{ display_safe_value(entry.exposure_time_per_sub_sec) }}{{ _('s') }}
                                     {% endif %}
                                 </span><span class="stat-label">{{ _('EXPOSURES') }}</span>
                             </div>
@@ -2255,7 +2481,7 @@
                             {{ detail_row(_('Camera Temp (Set/Avg):'), display_safe_value(entry.camera_temp_setpoint_c) ~ '°C / ' ~ display_safe_value(entry.camera_temp_actual_avg_c) ~ '°C') }}
                             {{ detail_row(_('Filter:'), display_safe_value(entry.filter_used_session)) }}
                             {{ detail_row(_('Sub Exposure:'), display_safe_value(entry.exposure_time_per_sub_sec) ~ 's') }}
-                            {{ detail_row(_('# Light Subs:'), display_safe_value(entry.number_of_subs_light)) }}
+                            {{ detail_row(_('# Light Subs:'), subs_shown(entry.number_of_subs_light, view_cf.get('light_usable'))) }}
                         </dl>
 
                         {% set mono_filters = [('L', 'Luminance'), ('R', 'Red'), ('G', 'Green'), ('B', 'Blue'), ('Ha', 'H-alpha'), ('OIII', 'OIII'), ('SII', 'SII')] %}
@@ -2281,7 +2507,7 @@
                                 {% set subs = entry['filter_' ~ filt_key ~ '_subs'] %}
                                 {% set exp = entry['filter_' ~ filt_key ~ '_exposure_sec'] %}
                                 {% if subs or exp %}
-                                    {{ detail_row(filt_name ~ ' (' ~ filt_key ~ '):', display_safe_value(subs) ~ ' ' ~ _('subs x ') ~ display_safe_value(exp) ~ 's') }}
+                                    {{ detail_row(filt_name ~ ' (' ~ filt_key ~ '):', subs_shown(subs, view_cf.get('filter_' ~ filt_key ~ '_usable')) ~ ' ' ~ _('subs x ') ~ display_safe_value(exp) ~ 's') }}
                                 {% endif %}
                             {% endfor %}
                             {# --- Custom User-Defined Filters --- #}
@@ -2291,7 +2517,7 @@
                                 {% set subs = custom_data.get('filter_' ~ cf.filter_key ~ '_subs') %}
                                 {% set exp  = custom_data.get('filter_' ~ cf.filter_key ~ '_exposure_sec') %}
                                 {% if subs or exp %}
-                                    {{ detail_row(cf.filter_label ~ ':', display_safe_value(subs) ~ ' ' ~ _('subs x ') ~ display_safe_value(exp) ~ 's') }}
+                                    {{ detail_row(cf.filter_label ~ ':', subs_shown(subs, view_cf.get('filter_' ~ cf.filter_key ~ '_usable')) ~ ' ' ~ _('subs x ') ~ display_safe_value(exp) ~ 's') }}
                                 {% endif %}
                               {% endfor %}
                             {% endif %}
@@ -2555,47 +2781,10 @@
                                 </div>
                             </div>
 
-                            {% if project_exposure_summary and project_exposure_summary.filters %}
-                            <div class="journal-project-notes-section">
-                              <div class="journal-project-notes-label">{{ _('Exposure Summary') }}</div>
-                              <table class="log-data-table">
-                                <thead>
-                                  <tr>
-                                    <th>{{ _('Filter') }}</th>
-                                    <th style="text-align:right">{{ _('Subs') }}</th>
-                                    <th style="text-align:right">{{ _('Per Sub') }}</th>
-                                    <th style="text-align:right">{{ _('Integration') }}</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {% for f in project_exposure_summary.filters %}
-                                  <tr>
-                                    <td>{{ f.name }}</td>
-                                    <td style="text-align:right; font-family:var(--font-mono)">{{ f.subs }}</td>
-                                    <td style="text-align:right; font-family:var(--font-mono)">
-                                      {% if f.mixed_duration %}mixed{% elif f.exposure_sec %}{{ f.exposure_sec }}s{% else %}—{% endif %}
-                                    </td>
-                                    <td style="text-align:right; font-family:var(--font-mono)">
-                                      {% set h = (f.total_sec // 3600) %}
-                                      {% set m = ((f.total_sec % 3600) // 60) %}
-                                      {% if h %}{{ h }}h {% endif %}{{ m }}m
-                                    </td>
-                                  </tr>
-                                  {% endfor %}
-                                </tbody>
-                                <tfoot>
-                                  <tr>
-                                    <td colspan="3"><strong>{{ _('Grand Total') }}</strong></td>
-                                    <td style="text-align:right; font-family:var(--font-mono)">
-                                      <strong>
-                                        {% set gh = (project_exposure_summary.grand_total_sec // 3600) %}
-                                        {% set gm = ((project_exposure_summary.grand_total_sec % 3600) // 60) %}
-                                        {% if gh %}{{ gh }}h {% endif %}{{ gm }}m
-                                      </strong>
-                                    </td>
-                                  </tr>
-                                </tfoot>
-                              </table>
+                            {% if project_exposure_summary and project_exposure_summary.status %}
+                            <div class="journal-project-notes-section plan-status-section">
+                              <div class="plan-section-title">{% if project_exposure_summary.status.has_plan %}{{ _('Plan') }}{% else %}{{ _('Exposure Summary') }}{% endif %}</div>
+                              {{ plan_status(project_exposure_summary, interactive=True, table_class='log-data-table') }}
                             </div>
                             {% endif %}
 
@@ -2669,6 +2858,38 @@
                                 {{ form_group('name', _('Project Name:'), type='text', value=selected_project_data_journal.name, required=True, id_override='project-name') }}
                                 <input type="hidden" name="target_object_id" value="{{ object_name }}">
                                 {{ form_group('status', _('Status:'), type='select', options=[{'value': 'In Planning', 'label': _('In Planning')}, {'value': 'In Progress', 'label': _('In Progress')}, {'value': 'On Hold', 'label': _('On Hold')}, {'value': 'Completed', 'label': _('Completed')}, {'value': 'Abandoned', 'label': _('Abandoned')}], selected=selected_project_data_journal.status, id_override='project-status') }}
+                            </div>
+
+                            {# Plan: target hours of usable data per filter key (plan_target_<key>; empty = no target).
+                               Rows: the fixed filters, the user's custom filters, then every other key the
+                               project's sessions or plan already use (OSC "osc:" keys, deleted custom filters). #}
+                            {% set plan_status_data = project_exposure_summary.status if project_exposure_summary else none %}
+                            {% set plan_targets = {} %}
+                            {% set plan_rows = [] %}
+                            {% set plan_seen = [] %}
+                            {% for k in ['L', 'R', 'G', 'B', 'Ha', 'OIII', 'SII'] %}{% set _x = plan_rows.append((k, k)) %}{% set _x = plan_seen.append(k) %}{% endfor %}
+                            {% for cf in custom_mono_filters or [] %}{% if cf.filter_key not in plan_seen %}{% set _x = plan_rows.append((cf.filter_key, cf.filter_label)) %}{% set _x = plan_seen.append(cf.filter_key) %}{% endif %}{% endfor %}
+                            {% if plan_status_data %}
+                                {% for f in plan_status_data.filters %}
+                                    {% if f.target_min %}{% set _x = plan_targets.update({f.key: f.target_min}) %}{% endif %}
+                                    {% if f.key not in plan_seen %}{% set _x = plan_rows.append((f.key, f.name)) %}{% set _x = plan_seen.append(f.key) %}{% endif %}
+                                {% endfor %}
+                            {% endif %}
+                            <div class="journal-project-notes-section plan-editor">
+                                <div class="plan-section-title">{{ _('Plan') }}</div>
+                                <input type="hidden" name="exposure_plan_present" value="1">
+                                <div class="plan-editor-grid">
+                                    {% for key, label in plan_rows %}
+                                    {% set minutes = plan_targets.get(key) %}
+                                    <div class="plan-target-field">
+                                        <label for="plan-target-{{ loop.index }}">{{ label }}<span class="field-unit">h</span></label>
+                                        <input type="number" id="plan-target-{{ loop.index }}" name="plan_target_{{ key }}"
+                                               min="0" step="any" inputmode="decimal"
+                                               value="{% if minutes %}{{ ('%.2f' | format(minutes / 60)).rstrip('0').rstrip('.') }}{% endif %}">
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                <div class="plan-editor-help">{{ _('Hours of usable data per filter. Empty = no target.') }}</div>
                             </div>
 
                             <div class="journal-project-notes-section">
@@ -2861,12 +3082,16 @@
                     </div>
                     {{ form_group('telescope_setup_notes', _('Telescope setup notes'), type='textarea', rows=2) }}
                     <div class="form-section-title">{{ _('Acquisition Details') }}</div>
+                    {# Usable-sub counts (custom_filter_data keys): server-rendered; empty = not sorted #}
+                    {% set usable_cf = (selected_session_data_dict.get('custom_filter_data_parsed') or {}) if selected_session_data_dict else {} %}
+                    {% set usable_cf = usable_cf if usable_cf is mapping else {} %}
                     <div class="journal-field-grid journal-field-grid--4">
                         {{ form_group('acquisition_software', _('Software'), type='text', placeholder=_('e.g., N.I.N.A.')) }}
                         {{ form_group('filter_used_session', field_label(_('Filter'), _('broadband / dual-band')), type='text', placeholder=_('e.g., L-Pro, None')) }}
                         <div class="form-row">
                             {{ form_group('exposure_time_per_sub_sec', field_label(_('Sub exposure'), 's'), type='number', min=0, extra_attrs='class="calc-trigger"') }}
                             <div class="form-group"><label>{{ _('Light subs') }} <span id="max-subs-main" style="font-weight:normal; color:var(--info-color); font-size:0.85em;"></span></label><input type="number" name="number_of_subs_light" min="0" class="calc-trigger"></div>
+                            <div class="form-group"><label for="light_usable">{{ _('Usable') }}</label><input type="number" id="light_usable" name="light_usable" min="0" step="1" class="filter-usable-input" data-usable-for="number_of_subs_light" data-usable-exp="exposure_time_per_sub_sec" value="{{ usable_cf.get('light_usable', '') }}"></div>
                         </div>
                         <div class="form-row">{{ form_group('gain_setting', _('Gain'), type='number') }}{{ form_group('offset_setting', _('Offset'), type='number') }}</div>
                         <div class="form-row">{{ form_group('camera_temp_setpoint_c', field_label(_('Cam temp set'), '°C'), type='number', step=0.1) }}{{ form_group('camera_temp_actual_avg_c', field_label(_('Cam temp avg'), '°C'), type='number', step=0.1) }}</div>
@@ -2888,7 +3113,7 @@
                     <div class="filter-exp-section">
                     <div class="filter-exposure-table" id="filter-exposure-table">
                         <div class="filter-exp-head" aria-hidden="true">
-                            <span>{{ _('Filter') }}</span><span>{{ _('Subs') }}</span><span>{{ _('Exp (s)') }}</span><span style="text-align:right;">{{ _('Total') }}</span><span></span>
+                            <span>{{ _('Filter') }}</span><span>{{ _('Subs') }}</span><span>{{ _('Exp (s)') }}</span><span>{{ _('Usable') }}</span><span style="text-align:right;">{{ _('Total') }}</span><span></span>
                         </div>
                         {% for filt_key, filt_name in mono_filters %}
                         <div class="form-row filter-exp-row" data-standard-filter="{{ filt_key }}">
@@ -2898,6 +3123,7 @@
                                 <span id="max-subs-{{ filt_key }}" class="filter-max-subs" style="font-weight:normal; color:var(--info-color); font-size:0.85em;"></span>
                             </div>
                             <div class="form-group"><input type="number" name="filter_{{ filt_key }}_exposure_sec" min="0" step="1" placeholder="{{ _('Seconds') }}" class="calc-trigger" aria-label="{{ filt_name }} – {{ _('Exp (s)') }}"></div>
+                            <div class="form-group"><input type="number" name="filter_{{ filt_key }}_usable" min="0" step="1" class="filter-usable-input" data-usable-for="filter_{{ filt_key }}_subs" aria-label="{{ filt_name }} – {{ _('Usable') }}" value="{{ usable_cf.get('filter_' ~ filt_key ~ '_usable', '') }}"></div>
                             <div class="filter-exp-total">–</div>
                             <div class="filter-exp-actions"><button type="button" class="filter-exp-clear-btn" title="{{ _('Remove row') }}" aria-label="{{ _('Remove row') }}">✕</button></div>
                         </div>
@@ -2922,6 +3148,14 @@
                                        min="0" step="1" placeholder="{{ _('Seconds') }}" class="calc-trigger"
                                        aria-label="{{ cf.filter_label }} – {{ _('Exp (s)') }}"
                                        value="{{ cf_data.get('filter_' ~ cf.filter_key ~ '_exposure_sec', '') }}">
+                            </div>
+                            <div class="form-group">
+                                <input type="number"
+                                       name="filter_{{ cf.filter_key }}_usable"
+                                       min="0" step="1" class="filter-usable-input"
+                                       data-usable-for="filter_{{ cf.filter_key }}_subs"
+                                       aria-label="{{ cf.filter_label }} – {{ _('Usable') }}"
+                                       value="{{ usable_cf.get('filter_' ~ cf.filter_key ~ '_usable', '') }}">
                             </div>
                             <div class="filter-exp-total">–</div>
                             <div class="filter-exp-actions">
@@ -2958,6 +3192,12 @@
                         </div>
                         <span id="custom-filter-msg" style="font-size:12px; color:var(--text-secondary);"></span>
                     </div>
+                    {# Captured → usable readouts, filled by journal_section.js (updateUsableReadouts) #}
+                    <div class="filter-usable-summary">
+                        <div class="filter-usable-line" data-usable-line="light" hidden><span>{{ _('Light subs') }}</span><span class="filter-usable-figures"></span></div>
+                        <div class="filter-usable-line filter-usable-line--total" data-usable-line="total" hidden><span>{{ _('Session total') }}</span><span class="filter-usable-figures"></span></div>
+                    </div>
+                    <div class="field-help filter-usable-help">{{ _('Leave empty if not sorted yet — all subs count.') }}</div>
                     </div>
                 </div>
                 <div id="form-outcome-tab" class="form-tab-panel form-tab-panel--hidden" data-form-panel="outcome">
@@ -3089,6 +3329,7 @@ const journalI18n = {
   askNovaSaveFirst:      {{ _("Please save the session first before asking Nova.") | tojson }},
   subs:                  {{ _("Subs") | tojson }},
   expSeconds:            {{ _("Exp (s)") | tojson }},
+  usable:                {{ _("Usable") | tojson }},
   removeRow:             {{ _("Remove row") | tojson }},
   noProjectLinked:       {{ _("No project linked") | tojson }},
   removeProject:         {{ _("Remove {name}") | tojson }},
@@ -3132,6 +3373,10 @@ const journalI18n = {
                     <input type="number" name="filter_${key}_exposure_sec"
                            min="0" step="1" placeholder="${journalI18n.seconds}" class="calc-trigger">
                 </div>
+                <div class="form-group">
+                    <input type="number" name="filter_${key}_usable"
+                           min="0" step="1" class="filter-usable-input" data-usable-for="filter_${key}_subs">
+                </div>
                 <div class="filter-exp-total">–</div>
                 <div class="filter-exp-actions">
                     <button type="button" class="filter-exp-clear-btn" title="${journalI18n.removeRow}" aria-label="${journalI18n.removeRow}">✕</button>
@@ -3142,6 +3387,7 @@ const journalI18n = {
         row.querySelector('label').textContent = label;
         row.querySelector('input[name$="_subs"]').setAttribute('aria-label', `${label} – ${journalI18n.subs}`);
         row.querySelector('input[name$="_exposure_sec"]').setAttribute('aria-label', `${label} – ${journalI18n.expSeconds}`);
+        row.querySelector('input[name$="_usable"]').setAttribute('aria-label', `${label} – ${journalI18n.usable}`);
         return row;
     }
 

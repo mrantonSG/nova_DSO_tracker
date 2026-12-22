@@ -318,6 +318,8 @@
         showFormTab('overview');
 
         form.reset();
+        // reset() restores the server-rendered usable counts: a new session starts unsorted
+        form.querySelectorAll('.filter-usable-input').forEach(input => { input.value = ''; });
         const journalEditor = document.getElementById('journal-notes-editor');
         if (journalEditor && journalEditor.editor) journalEditor.editor.loadHTML('');
 
@@ -638,9 +640,62 @@
         return Array.from(row.querySelectorAll('input[type="number"]')).some(input => input.value.trim() !== '');
     }
 
+    // Whole minutes as "6h 30m", "10h" or "45m"
     function formatIntegration(seconds) {
         const totalMin = Math.round(seconds / 60);
-        return `${Math.floor(totalMin / 60)}h ${String(totalMin % 60).padStart(2, '0')}m`;
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (h && m) return `${h}h ${m}m`;
+        return h ? `${h}h` : `${m}m`;
+    }
+
+    // --- Usable subs: inputs carry data-usable-for (the subs field's name) and, outside the
+    // filter table, data-usable-exp (the exposure field's name). Empty = not sorted: all subs count.
+
+    function usableFieldValue(form, name) {
+        const field = name && form ? form.elements[name] : null;
+        return field && typeof field.value === 'string' ? field.value.trim() : '';
+    }
+
+    // {subs, exp, usableSubs (null = not sorted)} of one usable input
+    function usableFigures(input) {
+        const form = input.form;
+        const row = input.closest('.filter-exp-row');
+        const subs = parseInt(usableFieldValue(form, input.dataset.usableFor), 10) || 0;
+        const expRaw = row
+            ? (row.querySelector('input[name$="_exposure_sec"]')?.value || '')
+            : usableFieldValue(form, input.dataset.usableExp);
+        const exp = parseFloat(expRaw) || 0;
+        const raw = input.value.trim();
+        const parsed = parseInt(raw, 10);
+        const usableSubs = raw === '' || isNaN(parsed) || parsed < 0 ? null : Math.min(parsed, subs);
+        return { subs: Math.max(subs, 0), exp: Math.max(exp, 0), usableSubs };
+    }
+
+    // Placeholder and max follow the subs taken
+    function syncUsableInputs() {
+        document.querySelectorAll('#journal-detail-form .filter-usable-input').forEach(input => {
+            const subsRaw = usableFieldValue(input.form, input.dataset.usableFor);
+            const subs = parseInt(subsRaw, 10);
+            if (subsRaw !== '' && !isNaN(subs) && subs >= 0) {
+                input.placeholder = String(subs);
+                input.max = String(subs);
+            } else {
+                input.placeholder = '';
+                input.removeAttribute('max');
+            }
+        });
+    }
+
+    // "2h 30m" or "2h 30m → 2h 10m" (arrow muted) into a readout element
+    function renderUsableReadout(el, capturedSec, usableSec, sorted) {
+        el.textContent = formatIntegration(capturedSec);
+        if (!sorted) return;
+        const arrow = document.createElement('span');
+        arrow.className = 'usable-arrow';
+        arrow.textContent = ' → ';
+        el.appendChild(arrow);
+        el.appendChild(document.createTextNode(formatIntegration(usableSec)));
     }
 
     function updateFilterRowTotal(row) {
@@ -648,7 +703,42 @@
         if (!cell) return;
         const subs = parseFloat(row.querySelector('input[name$="_subs"]')?.value) || 0;
         const exp = parseFloat(row.querySelector('input[name$="_exposure_sec"]')?.value) || 0;
-        cell.textContent = subs > 0 && exp > 0 ? formatIntegration(subs * exp) : '–';
+        if (!(subs > 0 && exp > 0)) {
+            cell.textContent = '–';
+            return;
+        }
+        const usableInput = row.querySelector('.filter-usable-input');
+        const fig = usableInput ? usableFigures(usableInput) : { usableSubs: null };
+        const sorted = fig.usableSubs !== null;
+        renderUsableReadout(cell, subs * exp, sorted ? fig.usableSubs * exp : 0, sorted);
+    }
+
+    // Light line and session total under the table
+    function updateUsableReadouts() {
+        const form = document.getElementById('journal-detail-form');
+        if (!form) return;
+        let captured = 0, usable = 0, anySorted = false;
+        let light = null;
+        form.querySelectorAll('.filter-usable-input').forEach(input => {
+            const fig = usableFigures(input);
+            const cap = fig.subs * fig.exp;
+            const use = fig.usableSubs === null ? cap : fig.usableSubs * fig.exp;
+            captured += cap;
+            usable += use;
+            if (fig.usableSubs !== null && cap > 0) anySorted = true;
+            if (!input.closest('.filter-exp-row')) light = { cap, use, sorted: fig.usableSubs !== null };
+        });
+        const lightLine = form.querySelector('[data-usable-line="light"]');
+        if (lightLine) {
+            const show = !!(light && light.cap > 0);
+            lightLine.hidden = !show;
+            if (show) renderUsableReadout(lightLine.querySelector('.filter-usable-figures'), light.cap, light.use, light.sorted);
+        }
+        const totalLine = form.querySelector('[data-usable-line="total"]');
+        if (totalLine) {
+            totalLine.hidden = !(captured > 0);
+            if (captured > 0) renderUsableReadout(totalLine.querySelector('.filter-usable-figures'), captured, usable, anySorted);
+        }
     }
 
     // Totals + empty state; leaves row visibility alone (rows the user just revealed stay open)
@@ -724,7 +814,9 @@
             filterProjectGrid(filterInput);
         }
         renderProjectChips();
+        syncUsableInputs();
         resetFilterRowVisibility();
+        updateUsableReadouts();
         updateStarRatingValue();
         syncAllFileCards();
         updateGuidingRmsHint();
@@ -818,7 +910,11 @@
     }
 
     // Expose for the inline custom-filter add/remove script
-    window.updateFilterExposureTable = updateFilterTableState;
+    window.updateFilterExposureTable = function() {
+        syncUsableInputs();
+        updateFilterTableState();
+        updateUsableReadouts();
+    };
 
     function setStarRating(radio) {
         radio.checked = true;
@@ -852,6 +948,10 @@
             }
             const row = e.target.closest('#filter-exposure-table .filter-exp-row');
             if (row) updateFilterRowTotal(row);
+            if (e.target.matches('#journal-detail-form input[type="number"]')) {
+                syncUsableInputs();
+                updateUsableReadouts();
+            }
         });
 
         document.addEventListener('click', function(e) {

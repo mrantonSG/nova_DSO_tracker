@@ -8572,3 +8572,71 @@ msgstr ""
 msgid ""
 "No imaging opportunities found for your pinned objects or active projects."
 msgstr ""
+
+#: templates/_journal_section.html:3068 templates/_journal_section.html:3090
+#: templates/_journal_section.html:3100 templates/_journal_section.html:3131
+#: templates/_journal_section.html:3306 templates/_plan_status.html:77
+msgid "Usable"
+msgstr ""
+
+#: templates/_journal_section.html:3172
+msgid "Session total"
+msgstr ""
+
+#: templates/_journal_section.html:3174
+msgid "Leave empty if not sorted yet — all subs count."
+msgstr ""
+
+#: templates/_journal_section.html:2760 templates/_journal_section.html:2853
+#: templates/project_report.html:889
+msgid "Plan"
+msgstr ""
+
+#: templates/_journal_section.html:2866
+msgid "Hours of usable data per filter. Empty = no target."
+msgstr ""
+
+#: templates/_plan_status.html:23
+#, python-format
+msgid "Captured %(time)s"
+msgstr ""
+
+#: templates/_plan_status.html:24
+#, python-format
+msgid "%(num)d sub rejected"
+msgid_plural "%(num)d subs rejected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: templates/_plan_status.html:25
+#, python-format
+msgid "%(num)d session not sorted"
+msgid_plural "%(num)d sessions not sorted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: templates/_plan_status.html:45
+#, python-format
+msgid "%(time)s to go"
+msgstr ""
+
+#: templates/_plan_status.html:49
+msgid "done"
+msgstr ""
+
+#: templates/_plan_status.html:53
+#, python-format
+msgid "%(time)s usable"
+msgstr ""
+
+#: templates/_plan_status.html:85
+msgid "mixed"
+msgstr ""
+
+#: templates/_plan_status.html:103
+msgid "No plan yet"
+msgstr ""
+
+#: templates/_plan_status.html:104
+msgid "Add a plan"
+msgstr ""

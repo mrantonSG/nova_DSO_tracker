@@ -1,3 +1,4 @@
+{% from "_plan_status.html" import plan_status -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -31,6 +32,15 @@
             --success-color:   #5ab08a;
             --warning-color:   #e8a44a;
             --danger-color:    #e06060;
+            /* Filter identity colours: the light values of static/css/tokens.css (the report is standalone) */
+            --filter-l:      #97968f;
+            --filter-r:      #d05f3f;
+            --filter-g:      #5a9e6f;
+            --filter-b:      #4a82c4;
+            --filter-ha:     #c0504d;
+            --filter-oiii:   #3f9db5;
+            --filter-sii:    #c79030;
+            --filter-custom: #8a8a8a;
         }
 
         body {
@@ -588,6 +598,84 @@
             color: var(--text-faint);
         }
 
+        /* Project plan status (shared markup: templates/_plan_status.html) */
+        .plan-status-rows { list-style: none; margin: 0; padding: 0; }
+        /* Fixed figures and note columns: every bar starts and ends at the same x */
+        .plan-status-row {
+            --plan-color: var(--primary-color);  /* status colour of dot and bar: in progress */
+            display: grid;
+            grid-template-columns: 8px 110px minmax(60px, 1fr) 144px 176px;
+            align-items: center;
+            gap: 0 10px;
+            padding: 6px 0;
+            border-top: 1px solid var(--border-light);
+            font-size: 12px;
+            break-inside: avoid;
+        }
+        .plan-status-row:first-child { border-top: none; padding-top: 0; }
+        .plan-status-row.is-done { --plan-color: #2a9060; }
+        .plan-status-row.is-untargeted { --plan-color: var(--text-muted); }
+        .plan-status-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--plan-color, var(--filter-custom));
+        }
+        .plan-totals-table .plan-status-dot { margin-right: 8px; vertical-align: 1px; }
+        .plan-status-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+        .plan-status-bar {
+            position: relative;                  /* no overflow here: the marker is taller than the bar */
+            display: block;
+            height: 8px;
+        }
+        .plan-status-track {
+            position: absolute;
+            inset: 0;
+            border-radius: 6px;
+            background: var(--border-light);
+            overflow: hidden;
+        }
+        .plan-status-fill,
+        .plan-status-extra {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            background: var(--plan-color);
+        }
+        .plan-status-fill { left: 0; }
+        .plan-status-extra { right: 0; opacity: 0.4; }   /* usable time beyond the target */
+        .plan-status-marker {
+            position: absolute;
+            top: -3px;
+            bottom: -3px;
+            width: 2px;
+            margin-left: -2px;                   /* right edge on the target, so 100% stays inside the bar */
+            background: var(--text-primary);
+        }
+        .plan-status-figures,
+        .plan-status-total-figures,
+        .plan-totals-table .plan-num {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .plan-status-figures { text-align: right; }
+        .plan-totals-table .plan-num { text-align: right; }
+        .plan-status-note { color: var(--text-muted); }
+        .plan-status-note--wide { grid-column: 3 / -1; }
+        .plan-status-done { color: #2a9060; font-weight: 500; }
+        .plan-status-total {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 4px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-color);
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .plan-status-meta { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+
         /* Print Styles */
         @media print {
             @page {
@@ -815,49 +903,12 @@
             </div>
         </div>
 
-        {% if exposure_summary.filters %}
+        {% set plan_has_plan = exposure_summary.status and exposure_summary.status.has_plan %}
+        {% if exposure_summary.filters or plan_has_plan %}
         <div class="section">
-            <div class="section-label">{{ _('Total Exposures — All Sessions') }}</div>
+            <div class="section-label">{% if plan_has_plan %}{{ _('Plan') }}{% else %}{{ _('Total Exposures — All Sessions') }}{% endif %}</div>
             <div class="section-content">
-                <table class="data-table-mini">
-                    <thead>
-                        <tr>
-                            <th>{{ _('Filter') }}</th>
-                            <th style="text-align:right">{{ _('Subs') }}</th>
-                            <th style="text-align:right">{{ _('Per Sub') }}</th>
-                            <th style="text-align:right">{{ _('Integration') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for f in exposure_summary.filters %}
-                        <tr>
-                            <td>{{ f.name }}</td>
-                            <td style="text-align:right; font-family:var(--font-mono)">{{ f.subs }}</td>
-                            <td style="text-align:right; font-family:var(--font-mono)">
-                                {% if f.mixed_duration %}mixed{% elif f.exposure_sec %}{{ f.exposure_sec }}s{% else %}—{% endif %}
-                            </td>
-                            <td style="text-align:right; font-family:var(--font-mono)">
-                                {% set h = (f.total_sec // 3600) %}
-                                {% set m = ((f.total_sec % 3600) // 60) %}
-                                {% if h %}{{ h }}h {% endif %}{{ m }}m
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                    <tfoot>
-                        <tr>
-                            <td colspan="3"><strong>{{ _('Grand Total') }}</strong></td>
-                            <td style="text-align:right; font-family:var(--font-mono)">
-                                <strong>
-                                    {% set gh = (exposure_summary.grand_total_sec // 3600) %}
-                                    {% set gm = ((exposure_summary.grand_total_sec % 3600) // 60) %}
-                                    {% if gh %}{{ gh }}h {% endif %}{{ gm }}m
-                                </strong>
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
-
+                {{ plan_status(exposure_summary, interactive=False, table_class='data-table-mini') }}
             </div>
         </div>
         {% endif %}

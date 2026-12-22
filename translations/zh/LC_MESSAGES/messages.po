@@ -8594,6 +8594,72 @@ msgid ""
 "No imaging opportunities found for your pinned objects or active projects."
 msgstr "未为您的已置顶天体或活跃项目找到成像机会。"
 
+#: templates/_journal_section.html:3068 templates/_journal_section.html:3090
+#: templates/_journal_section.html:3100 templates/_journal_section.html:3131
+#: templates/_journal_section.html:3306 templates/_plan_status.html:77
+msgid "Usable"
+msgstr "可用"
+
+#: templates/_journal_section.html:3172
+msgid "Session total"
+msgstr "会话合计"
+
+#: templates/_journal_section.html:3174
+msgid "Leave empty if not sorted yet — all subs count."
+msgstr "尚未筛选时请留空——所有 Subs 都计入。"
+
+#: templates/_journal_section.html:2760 templates/_journal_section.html:2853
+#: templates/project_report.html:889
+msgid "Plan"
+msgstr "计划"
+
+#: templates/_journal_section.html:2866
+msgid "Hours of usable data per filter. Empty = no target."
+msgstr "每个滤镜的可用数据小时数。留空 = 无目标。"
+
+#: templates/_plan_status.html:23
+#, python-format
+msgid "Captured %(time)s"
+msgstr "已拍摄 %(time)s"
+
+#: templates/_plan_status.html:24
+#, python-format
+msgid "%(num)d sub rejected"
+msgid_plural "%(num)d subs rejected"
+msgstr[0] "已剔除 %(num)d 张 Subs"
+
+#: templates/_plan_status.html:25
+#, python-format
+msgid "%(num)d session not sorted"
+msgid_plural "%(num)d sessions not sorted"
+msgstr[0] "%(num)d 个会话未筛选"
+
+#: templates/_plan_status.html:45
+#, python-format
+msgid "%(time)s to go"
+msgstr "还差 %(time)s"
+
+#: templates/_plan_status.html:49
+msgid "done"
+msgstr "已完成"
+
+#: templates/_plan_status.html:53
+#, python-format
+msgid "%(time)s usable"
+msgstr "可用 %(time)s"
+
+#: templates/_plan_status.html:85
+msgid "mixed"
+msgstr "混合"
+
+#: templates/_plan_status.html:103
+msgid "No plan yet"
+msgstr "尚无计划"
+
+#: templates/_plan_status.html:104
+msgid "Add a plan"
+msgstr "添加计划"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "刷新建议"
 
