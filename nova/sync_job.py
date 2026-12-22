@@ -63,6 +63,7 @@ import uuid
 from sqlalchemy import select
 
 from nova.config import BACKUP_DIR, CACHE_DIR, UPLOAD_FOLDER
+from nova.note_images import mend
 from nova.helpers import (LOGS_DIR, get_db, release_file_lock,
                           try_acquire_file_lock, write_file_atomic)
 from nova.models import (DB_PATH, INSTANCE_PATH, DbUser, JournalSession,
@@ -821,7 +822,7 @@ def _both_sides_changed(push_payload: dict, pull_payload: dict, offset: float) -
             if other is None:
                 continue
             if ({k: v for k, v in mine.items() if k != KEY_CHANGED_AT}
-                    == {k: v for k, v in other.items() if k != KEY_CHANGED_AT}):
+                    == {k: mend(v) for k, v in other.items() if k != KEY_CHANGED_AT}):
                 continue
             try:
                 local_at = parse_datetime(mine.get(KEY_CHANGED_AT))

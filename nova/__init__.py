@@ -120,6 +120,7 @@ from nova.record_links import (
     repoint_object_links, rig_for_uid, sync_rig_links,
 )
 from nova.sync_time import utc_now
+from nova.note_images import guard_note_images
 from nova.sync_tracking import mark_account, register_sync_tracking, stamp_rows_in
 
 # --- Instance sync change tracking (step 2) ---------------------------------
@@ -127,6 +128,7 @@ from nova.sync_tracking import mark_account, register_sync_tracking, stamp_rows_
 # from SessionLocal is covered, scoped or private. Idempotent; nothing reads
 # what it writes yet (step 3 does).
 register_sync_tracking()
+guard_note_images()
 from nova.config import (
     APP_VERSION, TEMPLATE_DIR, CACHE_DIR, CONFIG_DIR, BACKUP_DIR,
     UPLOAD_FOLDER, ENV_FILE, FIRST_RUN_ENV_CREATED, SINGLE_USER_MODE,
@@ -4416,6 +4418,22 @@ def _repair_catalog_entries_on_startup():
         db.close()
 
 
+def _repair_note_images_on_startup():
+    """Give note images back the address an earlier sync damaged
+    (nova/note_images.py) on every start. Idempotent: a repaired note no longer
+    matches. Never raises; runs on a private session like the other repairs."""
+    db = SessionLocal.session_factory()
+    try:
+        from nova.note_images import run_startup_repair
+        run_startup_repair(db)
+    except Exception:
+        db.rollback()
+        print("[STARTUP] ERROR: note image repair failed:")
+        traceback.print_exc()
+    finally:
+        db.close()
+
+
 def _retire_offline_saves_once_per_process():
     """Drop the retired per-object save manifests, once per install.
 
@@ -4498,7 +4516,8 @@ def _check_offline_sky_dir():
 
 def _run_backfill_once_per_process():
     """Run the startup data repairs in exactly one process per install: the
-    integration-minutes backfill, then the ABELL 21 / NGC 5985 catalog repair.
+    integration-minutes backfill, the ABELL 21 / NGC 5985 catalog repair, then the
+    note-image repair.
 
     Independent of the background-worker election (should_start_threads): the
     backfill is a data repair, not a weather/heatmap/telemetry task, so it must
@@ -4517,6 +4536,7 @@ def _run_backfill_once_per_process():
     try:
         _backfill_integration_on_startup()
         _repair_catalog_entries_on_startup()
+        _repair_note_images_on_startup()
     finally:
         release_file_lock(fh)
 

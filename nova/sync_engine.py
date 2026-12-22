@@ -69,6 +69,7 @@ from nova.helpers import (
     write_file_atomic,
 )
 from nova.config import UPLOAD_FOLDER
+from nova.note_images import keep_images, mend
 from nova.models import (
     INSTANCE_PATH,
     AstroObject,
@@ -144,7 +145,12 @@ FILE_TOKEN_MISSING = "nova-file-missing:"
 # The URL shape a rich-text column stores today, and that the canonical form
 # replaces: /uploads/<username>/<filename>. The username segment is the part
 # that must not travel.
-_UPLOAD_LINK = re.compile(r"/uploads/([^/\"'\\\s<>]+)/([^/\"'\\\s<>]+)")
+# A name ends at "&": in the escaped attachment JSON the closing quote is &quot;.
+_UPLOAD_LINK = re.compile(r"/uploads/([^/\"'\\\s<>]+)/([^/\"'\\\s<>&]+)")
+# The same with whatever host stands before it: another site's image may well
+# have /uploads/ in its address, and is none of ours.
+_HOST_UPLOAD_LINK = re.compile(
+    r"(?P<host>(?:https?:)?//[^\"'\s<>&]{0,300}?)?" + _UPLOAD_LINK.pattern)
 
 # The three places Trix repeats one image: the attachment JSON (HTML-escaped, so
 # the whole path sits between &quot;), an <img src>, an <a href>. Each pattern
@@ -154,7 +160,7 @@ _UPLOAD_LINK = re.compile(r"/uploads/([^/\"'\\\s<>]+)/([^/\"'\\\s<>]+)")
 # except for the path.
 _HTML_ESCAPED_UPLOAD_LINK = re.compile(
     r"(?P<open>&quot;|&#34;)/uploads/"
-    r"(?P<user>[^/\"'\s<>:]+)/(?P<name>[^/\"'\s<>:]+)"
+    r"(?P<user>[^/\"'\s<>:]+)/(?P<name>[^/\"'\s<>:&]+)"
     r"(?P<close>&quot;|&#34;)")
 _HTML_ATTR_UPLOAD_LINK = re.compile(
     r"(?P<open>\b(?:src|href)=\")/uploads/"
@@ -163,7 +169,7 @@ _HTML_ATTR_UPLOAD_LINK = re.compile(
 # The canonical-token shapes accepted in an incoming record (validation).
 _FILE_TOKEN = re.compile(r"nova-file:([0-9a-f]{64})\.([a-z0-9]{1,8})")
 _FILE_TOKEN_ANY = re.compile(r"nova-file(?:-missing)?:")
-_FILE_TOKEN_MISSING = re.compile(r"nova-file-missing:([^\"'\s<>]+)")
+_FILE_TOKEN_MISSING = re.compile(r"nova-file-missing:([^\"'\s<>&]+)")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
 # A link form this instance must never write into a column (see localize_text).
@@ -854,6 +860,7 @@ def canonicalize_text(db, user, model: type, column: str, text: str,
         return text, []
 
     refs: dict[str, FileRef] = {}
+    unsent: list = []
 
     def resolve(_username_segment: str, filename: str) -> str:
         path = _resolve_own_image(user, filename, instance_path)
@@ -869,8 +876,7 @@ def canonicalize_text(db, user, model: type, column: str, text: str,
             # over its cap): the link cannot travel as bytes, so it travels as
             # a name and the export reports it. The caller passes a list when it
             # wants the reason (correction E: reported, never queued).
-            if skipped is not None:
-                skipped.append(ref)
+            unsent.append(ref)
             return FILE_TOKEN_MISSING + filename
         refs.setdefault(ref.sha256, ref)
         return f"{FILE_TOKEN}{ref.sha256}.{ref.ext}"
@@ -883,7 +889,18 @@ def canonicalize_text(db, user, model: type, column: str, text: str,
     text = _HTML_ATTR_UPLOAD_LINK.sub(
         lambda m: m.group("open") + resolve(m.group("user"), m.group("name"))
         + m.group("close"), text)
-    text = _UPLOAD_LINK.sub(lambda m: resolve(m.group(1), m.group(2)), text)
+
+    def resolve_bare(match):
+        if match.group("host"):
+            name = match.group(3)
+            if not (name.startswith("note_img_")
+                    and _resolve_own_image(user, name, instance_path)):
+                return match.group(0)
+        return resolve(match.group(2), match.group(3))
+
+    text = mend(_HOST_UPLOAD_LINK.sub(resolve_bare, text))
+    if skipped is not None:
+        skipped.extend(r for r in unsent if FILE_TOKEN_MISSING + r.name in text)
     return text, list(refs.values())
 
 
@@ -1180,6 +1197,8 @@ def _record_values(model: type, record: Mapping[str, Any]) -> dict:
         if raw is None and column in NULL_MEANS_ABSENT.get(model, ()):
             continue
         values[column] = parse_date(raw) if column in _DATE_COLUMNS else raw
+        if column in RICH_TEXT_COLUMNS.get(model, ()):
+            values[column] = mend(raw)      # a sender up to 7.5.0 damages it
     for reserved in (KEY_HORIZON, KEY_PROJECT_IDS, KEY_FILES):
         if reserved in record:
             values[reserved] = record[reserved]
@@ -3744,6 +3763,7 @@ def _plan_object_collision(db, builder: _Builder, model: type, record: dict,
         # newer. Retire the incoming UID so both sides forget it. "Newer" is
         # only half of it: content that already matches is not a change, however
         # far a re-measured offset has moved the incoming stamp.
+        record, _kept = _keep_note_images(builder, model, winner_row, record, values)
         incoming_at = builder.to_local_clock(
             parse_datetime(record.get(KEY_CHANGED_AT)))
         if (incoming_at and incoming_at > (winner_row.sync_changed_at or datetime.min)
@@ -3980,6 +4000,27 @@ def _plan_record(db, builder: _Builder, model: type, record: dict, index: dict,
         builder.taken.setdefault(model, set()).add(str(values[unique_column]))
 
 
+def _keep_note_images(builder: _Builder, model: type, existing, record: dict,
+                      values: dict) -> tuple:
+    """(record, kept): images the incoming notes lost and this row still has.
+
+    `values` gets this row's address back, `record` the same in canonical form
+    for the comparisons. `kept` says the result is better than what was sent, so
+    the sender has to get it back."""
+    kept = {}
+    for column in RICH_TEXT_COLUMNS.get(model, ()) if builder.user is not None else ():
+        sent = values.get(column)
+        if not isinstance(sent, str) or FILE_TOKEN_MISSING not in sent:
+            continue
+        text = keep_images(sent, getattr(existing, column))
+        canonical, _refs = canonicalize_text(None, builder.user, model, column, text,
+                                             "", builder.instance_path)
+        if canonical != sent:
+            values[column] = text
+            kept[column] = canonical
+    return dict(record, **kept), bool(kept)
+
+
 def _plan_record_update(db, builder: _Builder, model: type, record: dict,
                         values: dict, key: str, existing, unique_index: dict) -> None:
     """An incoming record the receiver already holds under the same identity."""
@@ -4017,6 +4058,7 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
         return
 
     local_at = existing.sync_changed_at or datetime.min
+    record, kept = _keep_note_images(builder, model, existing, record, values)
     if builder.side == "local":
         held = _held_file_slots(model, existing, record, builder.user,
                                 builder.instance_path)
@@ -4035,7 +4077,7 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
                 {"reason": "file_missing_on_hub", "slots": held}))
             builder.deferred.append((table, key))
             return
-    if not decided:
+    if not decided and not kept:
         if builder.side != "local":
             # A hub never heals. A record in a push was changed by the client,
             # so a file that differs is a real change: it goes through
@@ -4098,9 +4140,9 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
     # A hub that takes the record but keeps a value the sender lacks hands the
     # result back: under the verbatim rev the sender would never see the value.
     back = keeps and not decided and builder.side == "server"
-    builder.add(Action(OP_UPDATE, table, key, decided or back, values, existing.id,
+    builder.add(Action(OP_UPDATE, table, key, decided or back or kept, values, existing.id,
                        _identity_values(model, existing),
-                       _row_links(model, existing), keep_stamp=back))
+                       _row_links(model, existing), keep_stamp=back and not kept))
     builder.count_updated(table)
 
 
@@ -5369,6 +5411,10 @@ def apply_download(db, plan: DownloadPlan, *, user=None) -> MergeResult:
     # What the hub may not have: a value whose NULL means "never had one".
     # Kept for the records the snapshot brings back without it.
     kept: dict[type, dict] = {}
+    # And the notes, for an image the hub has lost and this computer shows.
+    notes = {(model, row_key(model, row)): {c: getattr(row, c) for c in columns}
+             for model, columns in RICH_TEXT_COLUMNS.items()
+             for row in _load_rows(db, model, uid)}
     for model, columns in NULL_MEANS_ABSENT.items():
         for row in _load_rows(db, model, uid):
             have = {c: getattr(row, c) for c in columns if getattr(row, c) is not None}
@@ -5440,6 +5486,8 @@ def apply_download(db, plan: DownloadPlan, *, user=None) -> MergeResult:
                 _report_dropped_links(result.blocked, dropped_links, dropped,
                                       skip=foreign)
             values = _record_values(model, record)
+            for column, value in notes.get((model, natural_key(model, record)), {}).items():
+                values[column] = keep_images(values.get(column), value)
             for column, value in kept.get(model, {}).get(
                     natural_key(model, record), {}).items():
                 if column not in values:
