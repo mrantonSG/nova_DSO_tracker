@@ -635,6 +635,8 @@ def _phase1_download(db, user, start_token: str) -> None:
     if hello.get("untouched"):
         raise SyncRefused(Refusal(REFUSAL_SERVER_UNTOUCHED, {"user_id": uid}))
     snapshot = client.snapshot()
+    # Read first: an edit made from here on is not in the counts shown.
+    counter = counter_rev(db, uid)
     plan = plan_download(db, user, snapshot, offset_seconds=hello.get("_clock_offset_seconds", 0.0))
     if plan.refused:
         raise SyncRefused(plan.refusals[0])
@@ -651,7 +653,7 @@ def _phase1_download(db, user, start_token: str) -> None:
         "hub_features": sorted(client.peer_features),
         "first_download": _first_download(db, user),
         "deletions": 0,
-        "counter_rev": counter_rev(db, uid),
+        "counter_rev": counter,
         "offset_seconds": hello.get("_clock_offset_seconds", 0.0),
         "requires_replace_typed": _local_has_data(plan),
     }
@@ -663,11 +665,10 @@ def _phase2_download(db, user, start_token: str) -> None:
     uid = user.id
     job = _touch(uid, start_token, phase=PHASE_BACKUP, progress=0.0, phase_label=PHASE_BACKUP)
     summary = job.get("summary") or {}
-    if counter_rev(db, uid) != summary.get("counter_rev"):
-        raise SyncRefused(Refusal(REFUSAL_PLAN_STALE, {"user_id": uid}))
-
     snapshot = _load_artifact(uid, "snapshot.json")
     plan = plan_download(db, user, snapshot, offset_seconds=summary.get("offset_seconds", 0.0))
+    if plan.counter != summary.get("counter_rev"):
+        raise SyncRefused(Refusal(REFUSAL_PLAN_STALE, {"user_id": uid}))
     if plan.refused:
         raise SyncRefused(plan.refusals[0])
 
@@ -1254,6 +1255,19 @@ def _complete_empty_sync(db, uid, rev_at_export, server_rev, hold_cursor=False) 
     db.commit()
 
 
+def _refuse_edited_meanwhile(db, user, rev_at_export, pull_payload) -> None:
+    """Stop when the pull brings a record that was changed here after the export.
+
+    The hub never saw that change, so merging now would let one copy replace the
+    other unreported. The next sync has both and reports it. ui_prefs are merged
+    key by key, so neither side loses."""
+    mine = export_changes(db, user, since_rev=int(rev_at_export), side="local",
+                          with_files=False)
+    both = _changed_keys(mine) & _changed_keys(pull_payload)
+    if any(table != UiPref.__tablename__ for table, _key in both):
+        raise SyncRefused(Refusal(REFUSAL_PLAN_STALE, {"reason": "edited_meanwhile"}))
+
+
 def _hub_gaps(db, user, client, features) -> list:
     """The gated values that differ between this computer and the hub, read from
     the hub's records themselves. None when the hub cannot say (it holds only
@@ -1344,6 +1358,8 @@ def _phase1_sync(db, user, start_token: str) -> None:
     non_mass = _first_non_mass_delete(pull_plan.refusals)
     if non_mass is not None:
         raise SyncRefused(non_mass)
+
+    _refuse_edited_meanwhile(db, user, rev_at_export, pull_payload)
 
     pull_mass_delete = any(getattr(r, "code", "") == REFUSAL_MASS_DELETE for r in pull_plan.refusals)
     pull_mass_delete_detail = {}
@@ -1460,6 +1476,13 @@ def _payload_keys(payload) -> set:
     return keys
 
 
+def _changed_keys(payload) -> set:
+    """(table, key) of every record a payload carries or deletes."""
+    return _payload_keys(payload) | {
+        (t.get("table"), str(t.get("key"))) for t in payload.get("tombstones") or []
+        if isinstance(t, dict)}
+
+
 def _upload_refs(db, user, files_needed, manifest) -> list:
     """The files the hub asked for that this computer can send.
 
@@ -1533,7 +1556,7 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
 
     def _push():
         push_payload = _load_artifact(uid, "push_payload.json") or export_changes(
-            db, user, since_rev=int(rev_at_export), side="local")
+            db, user, since_rev=watermark, side="local")
         sent.clear()
         sent.update(_payload_keys(push_payload))
         push_resp = client.push_plan(push_payload, offset, allow_mass_delete=allow_push)
@@ -1558,6 +1581,7 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
     record_push_accepted(db, user, rev_at_export, deferred=deferred,
                          commit=CommitReport(pending=pending_files))
     db.commit()
+    db.expire_all()     # rows loaded so far may have been edited since
 
     # --- pull (fetch → plan → apply), re-fetched on plan_stale/sync_running ---
     pull_payload = _retry_transient(
@@ -1577,11 +1601,15 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
             raise SyncRefused(non_mass)
         raise SyncRefused(Refusal(REFUSAL_MASS_DELETE, summary.get("mass_delete_detail") or {}))
 
+    _refuse_edited_meanwhile(db, user, rev_at_export, pull_payload)
+
     final_deletions = _sum_counts(pull_plan.deleted)
     if final_deletions > int(summary.get("deletions", 0)):
         raise SyncRefused(Refusal(REFUSAL_PLAN_STALE, {"reason": "more_deletions"}))
 
-    rev_at_export_pull = counter_rev(db, uid)
+    # What the hub has of this computer: the push above moved it, unless the hub
+    # deferred something. Never the counter, which also covers edits made since.
+    received = pushed_watermark(db, uid)
     _touch(uid, start_token, phase=PHASE_APPLYING, progress=0.7, phase_label=PHASE_APPLYING)
     result = apply_merge(db, pull_plan, user=user)
     server_rev = int(pull_payload.get("rev") or 0)
@@ -1589,7 +1617,7 @@ def _phase2_sync(db, user, start_token: str, allow_mass_delete: bool = False, *,
     # commit_staged_files carries this rev the same way a download carries
     # snapshot_rev.
     result.server_rev = server_rev
-    record_pull_applied(db, user, result, server_rev, rev_at_export_pull)
+    record_pull_applied(db, user, result, server_rev, received)
     # The rows as this apply leaves them, before any byte is fetched: a file
     # lands only while its row still is exactly that, so an edit or a browser
     # upload made during the transfer is never overwritten by it.

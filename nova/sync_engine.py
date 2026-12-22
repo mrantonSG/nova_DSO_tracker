@@ -989,6 +989,8 @@ class MergePlan:
     conflicts: list = field(default_factory=list)
     refusals: list = field(default_factory=list)
     totals: Totals = Totals(0, 0, 0.0)
+    # The change counter as it stood before the plan read anything.
+    counter: Optional[int] = None
     fingerprint: str = ""
     touched: list = field(default_factory=list)
     inserts: list = field(default_factory=list)
@@ -1122,6 +1124,8 @@ class DownloadPlan:
     snapshot: dict
     server_rev: int
     user_id: Optional[int] = None
+    # As MergePlan.counter.
+    counter: Optional[int] = None
     # This instance's clock minus the hub's, as plan_merge takes it: the apply
     # shifts every hub stamp by it, the same convention a merge uses.
     offset_seconds: float = 0.0
@@ -4451,6 +4455,8 @@ def plan_merge(db, user, payload, *, side: str, offset_seconds: float = 0.0,
     dialog shows: counts, renames, unifications, conflicts and any refusal.
     """
     plan = MergePlan(side=side, user_id=user.id if user is not None else None)
+    if user is not None:
+        plan.counter = counter_rev(db, user.id)
     if side not in ("local", "server"):
         plan.refusals.append(Refusal(REFUSAL_BAD_FORMAT, {"side": side}))
         return plan
@@ -4630,6 +4636,18 @@ def _plan_user_id(db, plan) -> int:
     raise SyncRefused(Refusal(REFUSAL_BAD_FORMAT, {"reason": "plan has no user"}))
 
 
+def _refuse_if_moved(plan, first_rev: Optional[int], user_id: int) -> None:
+    """Refuse a write whose plan did not see the account's latest change.
+
+    `first_rev` is the first rev this write took. Taking it holds the database's
+    write lock, so nothing can change any more; unless it directly follows the
+    counter the plan started from, somebody saved in between. The caller's
+    transaction is not committed, so nothing of the write stays.
+    """
+    if None not in (plan.counter, first_rev) and first_rev != plan.counter + 1:
+        raise SyncRefused(Refusal(REFUSAL_PLAN_STALE, {"user_id": user_id}))
+
+
 def apply_merge(db, plan: MergePlan, *, user=None) -> MergeResult:
     """Apply exactly the plan, in one transaction.
 
@@ -4657,6 +4675,7 @@ def apply_merge(db, plan: MergePlan, *, user=None) -> MergeResult:
     # the receiver altered or decided about. R_changed is always the higher.
     r_verbatim = next_rev(conn, user_id) if plan.has_verbatim else None
     r_changed = next_rev(conn, user_id) if plan.has_changed else None
+    _refuse_if_moved(plan, r_changed if r_verbatim is None else r_verbatim, user_id)
     result.r_verbatim = r_verbatim
     result.r_changed = r_changed
     # Handed back to the side that pushed: its next pull excludes this rev, so
@@ -4912,6 +4931,7 @@ def plan_download(db, user, snapshot, *, offset_seconds: float = 0.0,
         snapshot=snapshot,
         server_rev=int(snapshot.get("server_rev") or 0),
         user_id=user.id if user is not None else None,
+        counter=counter_rev(db, user.id) if user is not None else None,
     )
 
     try:
@@ -5370,7 +5390,7 @@ def apply_download(db, plan: DownloadPlan, *, user=None) -> MergeResult:
     for model in PLAN_ORDER:
         conn.execute(sa_delete(model.__table__).where(model.user_id == uid))
     conn.execute(sa_delete(SyncTombstone.__table__).where(SyncTombstone.user_id == uid))
-    mark_account(conn, uid, "replaced")
+    _refuse_if_moved(plan, mark_account(conn, uid, "replaced"), uid)
 
     # Write, with one verbatim rev: everything here came from the hub.
     counter_before = counter_rev(db, uid)
@@ -5496,15 +5516,32 @@ def record_push_accepted(db, user, rev_at_export: int, *, deferred: Iterable = (
     db.flush()
 
 
+def _keep_unsent(db, user_id: int, low: int, high: int) -> None:
+    """Move every change in (low, high] to a rev of its own, above both.
+
+    The hub has not received these, and the watermark is about to pass them.
+    Only the rev moves: the stamp says when the user made the change. Account
+    markers move too, so an import made during the sync is still noticed.
+    """
+    conn = db.connection()
+    rev = next_rev(conn, user_id)
+    for model in (*PLAN_ORDER, SyncTombstone):
+        table = model.__table__
+        conn.execute(sa_update(table).where(
+            table.c.user_id == user_id, table.c.sync_rev > low,
+            table.c.sync_rev <= high).values(sync_rev=rev))
+    db.expire_all()
+
+
 def record_pull_applied(db, user, result: MergeResult, server_rev: int,
                         rev_at_export: int) -> None:
     """After a pull-apply: move the watermarks the pull earned.
 
     Call this inside the apply's transaction, before the commit. local_pushed_rev
-    advances to R_verbatim only when no local write happened between the export
-    and the apply — the counter as the apply found it still reads rev_at_export;
-    otherwise it is left alone, so an edit that slipped in is pushed next time
-    rather than swallowed. R_changed always stays above it, which is how a
+    advances to R_verbatim, so what was pulled is not pushed back. `rev_at_export`
+    is the rev up to which the hub has everything: whatever was changed here
+    between it and the apply first moves above R_verbatim, so it is pushed next
+    time rather than swallowed. R_changed always stays above it, which is how a
     record this side renamed or unified reaches the hub.
 
     The cursor does not move past a record the apply deferred, nor past a file
@@ -5517,8 +5554,9 @@ def record_pull_applied(db, user, result: MergeResult, server_rev: int,
     state = db.scalars(select(SyncState).where(SyncState.user_id == user.id)).first()
     if state is None:
         return
-    if (result.counter_before == int(rev_at_export)
-            and result.r_verbatim is not None):
+    if result.r_verbatim is not None:
+        if result.counter_before != int(rev_at_export):
+            _keep_unsent(db, user.id, int(rev_at_export), result.counter_before)
         state.local_pushed_rev = result.r_verbatim
     if result.deferred or result.pending_files:
         db.flush()
