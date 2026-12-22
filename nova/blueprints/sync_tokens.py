@@ -148,7 +148,7 @@ def refusal_message(code: str, detail: dict = None) -> str:
     if code == "sync_running":
         return _("A sync is already running.")
     if code == "plan_stale":
-        return _("The data changed during sync — retrying.")
+        return _("The data changed in the meantime, so Nova stopped to be safe. Please start the sync or download again.")
     if code == "mass_delete":
         return _("This sync would delete %(deletions)s of %(records)s records.") % {
             "deletions": detail.get("deletions", "?"), "records": detail.get("records", "?")}

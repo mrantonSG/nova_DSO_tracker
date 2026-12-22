@@ -1151,8 +1151,8 @@ def _migrate_journal(db, user: DbUser, journal_yaml: dict, saved_rig_uids=None, 
                     "final_image_file": p.get("final_image_file"),
                     "goals": p.get("goals"),
                     "status": p.get("status", "In Progress"),
-                    # Absent in files from before the plan existed: None, and an
-                    # update skips None, so an old file keeps the current plan.
+                    # None in files from before the plan existed. An update skips None,
+                    # but a journal import wipes first: there the current plan is gone.
                     "exposure_plan": normalize_exposure_plan_value(p.get("exposure_plan")),
                 }
 

@@ -604,7 +604,9 @@ msgid "A sync is already running."
 msgstr ""
 
 #: nova/blueprints/sync_tokens.py:151
-msgid "The data changed during sync — retrying."
+msgid ""
+"The data changed in the meantime, so Nova stopped to be safe. Please "
+"start the sync or download again."
 msgstr ""
 
 #: nova/blueprints/sync_tokens.py:153

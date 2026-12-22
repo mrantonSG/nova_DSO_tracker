@@ -647,8 +647,12 @@ msgid "A sync is already running."
 msgstr "Ya hay una sincronización en curso."
 
 #: nova/blueprints/sync_tokens.py:151
-msgid "The data changed during sync — retrying."
-msgstr "Los datos cambiaron durante la sincronización: reintentando."
+msgid ""
+"The data changed in the meantime, so Nova stopped to be safe. Please "
+"start the sync or download again."
+msgstr ""
+"Los datos cambiaron mientras tanto, por lo que Nova se detuvo por "
+"seguridad. Vuelve a iniciar la sincronización o la descarga."
 
 #: nova/blueprints/sync_tokens.py:153
 #, python-format
