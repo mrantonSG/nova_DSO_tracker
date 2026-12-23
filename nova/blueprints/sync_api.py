@@ -37,7 +37,8 @@ from nova.sync_engine import (
     StagedFile, SyncRefused, TABLE_MODEL, _FILE_SLOTS, _HEX64, _log_path,
     _ref_summary, _role_ext_ok, _row_by_key, _user_upload_root,
     account_marker_rev, apply_merge, collect_files,
-    commit_staged_files, count_file_only, counter_rev, export_changes, export_files,
+    commit_staged_files, count_file_only, counter_rev, drop_stale_tombstones,
+    export_changes, export_files,
     _written_keys, file_cap, file_source_path, files_needed, finish_placements,
     missing_local_slots, note_image_name, note_owed_files, plan_merge,
     placement_guard, placement_target, record_to_payload,
@@ -236,6 +237,8 @@ def changes() -> Response:
     user = g.sync_user
     with sync_lock(user.id):
         _settle_owed(db, user)
+        if drop_stale_tombstones(db, user.id):
+            db.commit()
         payload = export_changes(db, user, since, side="server",
                                  exclude_revs=exclude,
                                  with_files=bool(body.get("with_files", True)))

@@ -6,10 +6,14 @@ import re
 import pytest
 
 import nova.sync_engine as sync_engine
-from nova.models import AstroObject, JournalSession, Project, SavedFraming, SavedView, UserCustomFilter
-from tests.test_exposure_plan_reconcile import world  # noqa: F401  (fixture)
+from nova.models import (AstroObject, Component, JournalSession, Location, Project, Rig, SavedFraming,
+                         SavedView, SyncTombstone, UiPref, UserCustomFilter)
+from nova.sync_client import SyncTransportError
+from nova.sync_time import utc_now
+from tests.test_exposure_plan_reconcile import stale_tombstones, world  # noqa: F401  (fixture)
 from tests.test_sync_added_photo import PNG, _sync
-from tests.test_sync_engine import add_filter, add_framing, add_view
+from tests.test_sync_engine import (add_filter, add_framing, add_location, add_object, add_project,
+                                    add_rig, add_session, add_view)
 from tests.test_sync_local_e2e import _write_upload
 from tests.test_sync_moved_session import post
 from tests.test_sync_names import _content
@@ -239,3 +243,148 @@ def test_a_view_a_filter_or_a_framing(world, monkeypatch, side, model, add):
     for node in (world.hub, *clients):
         assert len(node.rows(model)) == 1, node.name
     _everywhere(world, clients)
+
+
+# --- The deletion record of an object that is back -----------------------------------
+
+def _full_disk(world, monkeypatch):
+    """The server cannot place a file. Returns the undo."""
+    real = sync_engine._place_one
+
+    def place(db, user, *args, **kwargs):
+        if user.id == world.hub.uid:
+            raise OSError(28, "No space left on device")
+        return real(db, user, *args, **kwargs)
+    monkeypatch.setattr(sync_engine, "_place_one", place)
+    return lambda: monkeypatch.setattr(sync_engine, "_place_one", real)
+
+
+@pytest.mark.parametrize("framed", [False, True])
+@pytest.mark.parametrize("space_again", [True, False])
+def test_it_stays_when_the_server_cannot_store_a_photo(world, monkeypatch, framed, space_again):
+    """The server owes the file, so the next sync sends this one's changes again."""
+    clients = _synced(world, monkeypatch, framed=framed)
+    here = clients[0]
+    _delete(monkeypatch, here)
+    _add(monkeypatch, here)
+    if framed:
+        _frame(monkeypatch, here)
+    root = sync_engine.UPLOAD_FOLDER.rsplit("/uploads", 1)[0]
+    _write_upload(root, here.user.username, "photo.png", PNG + b"photo")
+    here.db.add(JournalSession(user_id=here.uid, external_id="other", object_name="M42",
+                               date_utc=utc_now().date(), session_image_file="photo.png"))
+    here.commit()
+    undo = _full_disk(world, monkeypatch)
+    world.run(here)
+    if space_again:
+        undo()
+    for _ in range(2):
+        for node in clients:
+            world.run(node)
+    undo()
+    _sync(world, *clients)
+    for node in (world.hub, *clients):
+        assert _object(node).project_name == NOTE, node.name
+        assert len(node.rows(SavedFraming)) == framed
+        assert len(node.rows(JournalSession)) == 1
+
+
+@pytest.mark.parametrize("arrives", [False, True], ids=["request lost", "answer lost"])
+@pytest.mark.parametrize("step", range(6))
+def test_the_connection_is_lost_at_any_step(world, monkeypatch, step, arrives):
+    clients = _synced(world, monkeypatch, framed=True)
+    here = clients[0]
+    _delete(monkeypatch, here)
+    _add(monkeypatch, here)
+    _frame(monkeypatch, here)
+    real, calls = world.session.post, []
+
+    def post_(*args, **kwargs):
+        calls.append(args)
+        if len(calls) - 1 == step:
+            if arrives:
+                real(*args, **kwargs)
+            raise SyncTransportError("lost")
+        return real(*args, **kwargs)
+    world.session.post = post_
+    try:
+        world.run(here)
+    except SyncTransportError:
+        here.db.rollback()
+    world.session.post = real
+    assert len(calls) > step
+    _sync(world, *clients)
+    _everywhere(world, clients)
+    assert [len(node.rows(SavedFraming)) for node in (world.hub, *clients)] == [1, 1, 1]
+    world.later()
+    _delete(monkeypatch, here)
+    _sync(world, *clients)
+    assert [node.rows(AstroObject) for node in (world.hub, *clients)] == [[], [], []]
+
+
+def _leftover(node, model, key):
+    """As a sync before this fix left it: the record is back, its deletion record too."""
+    rev = sync_engine.next_rev(node.db.connection(), node.uid)
+    node.db.add(SyncTombstone(user_id=node.uid, table_name=model.__tablename__, record_key=key,
+                              deleted_at=utc_now(), sync_rev=rev))
+    node.commit()
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_a_leftover_from_before_the_update_is_never_sent(world, monkeypatch, side):
+    clients = _synced(world, monkeypatch, framed=True)
+    here = clients[0] if side == "client" else world.hub
+    uid = _object(here).record_uid
+    _leftover(here, AstroObject, uid)
+    _leftover(here, SavedFraming, uid)
+    assert len(stale_tombstones(here)) == 2
+    _sync(world, *clients)
+    _everywhere(world, clients)
+    assert [len(node.rows(SavedFraming)) for node in (world.hub, *clients)] == [1, 1, 1]
+    assert stale_tombstones(here) == []
+    world.later()
+    _delete(monkeypatch, here)      # and it can still be deleted
+    _sync(world, *clients)
+    assert [node.rows(AstroObject) for node in (world.hub, *clients)] == [[], [], []]
+
+
+def test_every_table_and_only_records_that_exist(world):
+    node, other = world.hub, world.client()
+    uid = add_object(node.db, node.uid, "M31").record_uid
+    add_framing(node.db, node.uid, "M31", object_record_uid=uid)
+    add_framing(node.db, node.uid, "By name")
+    add_location(node.db, node.uid, "L")
+    add_rig(node.db, node.uid, "R")
+    add_session(node.db, node.uid, "s1")
+    add_project(node.db, node.uid, "p1", "P")
+    add_view(node.db, node.uid, "V")
+    add_filter(node.db, node.uid, "F")
+    node.db.add_all([Component(user_id=node.uid, kind="camera", name="C"),
+                     UiPref(user_id=node.uid, json_blob="{}")])
+    # A row with no key at all (from an old version) must not hide the others.
+    keyless = add_object(node.db, node.uid, "Old")
+    node.commit()
+    node.db.execute(sync_engine.text("UPDATE astro_objects SET record_uid = NULL WHERE id = :i"),
+                    {"i": keyless.id})
+    node.commit()
+    models = (AstroObject, SavedFraming, Location, Rig, JournalSession, Project, SavedView,
+              UserCustomFilter, Component, UiPref)
+    assert set(models) == set(sync_engine.PLAN_ORDER)
+    # The same key in an account that does not have the record is a real deletion.
+    keys = {(m, sync_engine.row_key(m, row)) for m in models for row in node.rows(m)}
+    keys = {(m, key) for m, key in keys if key}
+    for model, key in keys:
+        _leftover(node, model, key)
+        _leftover(other, model, key)
+    gone = {(m.__tablename__, "gone") for m in models if m is not UiPref}
+    for model in set(models) - {UiPref}:
+        _leftover(node, model, "gone")
+    for payload in (sync_engine.export_changes(node.db, node.user, 0, side="server"),
+                    sync_engine.export_snapshot(node.db, node.user)):
+        assert {(t["table"], t["key"]) for t in payload["tombstones"]} == gone
+    assert sync_engine.drop_stale_tombstones(node.db, node.uid)
+    assert not sync_engine.drop_stale_tombstones(node.db, node.uid)
+    node.commit()
+    assert {(t.table_name, t.record_key) for t in node.rows(SyncTombstone)} == gone
+    assert not sync_engine.drop_stale_tombstones(other.db, other.uid)
+    assert len(other.rows(SyncTombstone)) == len(keys)

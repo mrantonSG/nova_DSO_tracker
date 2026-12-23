@@ -58,7 +58,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Mapping, NamedTuple, Optional
 
-from sqlalchemy import String, and_, func, insert as sa_insert, or_, select, text
+from sqlalchemy import String, and_, exists, func, insert as sa_insert, not_, or_, select
+from sqlalchemy import text
 from sqlalchemy import type_coerce
 from sqlalchemy import delete as sa_delete, update as sa_update
 from sqlalchemy.orm import selectinload
@@ -2703,9 +2704,45 @@ def export_snapshot(db, user, *, side: str = "server",
     return payload
 
 
+def _tombstone_is_stale(user_id: int):
+    """SQL: a tombstone under the key of a record that exists here.
+
+    The key as record_key() gives it. A record can move onto a key that was
+    deleted here before (an object that takes the hub's UID, and its framing).
+    """
+    # One per user, whatever its key.
+    stale = [and_(SyncTombstone.table_name == UiPref.__tablename__,
+                  exists().where(UiPref.user_id == user_id))]
+    for model in PLAN_ORDER:
+        if model is UiPref:
+            continue
+        if model is SavedFraming:
+            key = func.coalesce(func.nullif(func.trim(model.object_record_uid), ""),
+                                func.trim(model.object_name))
+        else:
+            key = func.trim(getattr(model, _KEY_COLUMN[model]))
+        stale.append(and_(
+            SyncTombstone.table_name == model.__tablename__,
+            SyncTombstone.record_key.in_(
+                select(key).where(model.user_id == user_id, key.isnot(None)))))
+    return and_(SyncTombstone.user_id == user_id, or_(*stale))
+
+
+def drop_stale_tombstones(db, user_id: int) -> bool:
+    """Remove the tombstones of records that exist. True when there were any:
+    it is asked first, so that nothing is written (or locked) without need."""
+    stale = _tombstone_is_stale(user_id)
+    if db.scalar(select(SyncTombstone.id).where(stale).limit(1)) is None:
+        return False
+    db.connection().execute(sa_delete(SyncTombstone.__table__).where(stale))
+    return True
+
+
 def _visible_tombstones(db, user_id, side, since_rev, exclude_revs=()):
-    """The tombstones this side may show: a local's never include markers."""
-    query = select(SyncTombstone).where(SyncTombstone.user_id == user_id)
+    """The tombstones this side may show: a local's never include markers, and
+    nobody's a record that exists, or the peer would delete it."""
+    query = select(SyncTombstone).where(SyncTombstone.user_id == user_id,
+                                        not_(_tombstone_is_stale(user_id)))
     if since_rev is not None:
         query = query.where(SyncTombstone.sync_rev > since_rev)
     excluded = [int(rev) for rev in exclude_revs if rev is not None]
@@ -4966,6 +5003,7 @@ def apply_merge(db, plan: MergePlan, *, user=None) -> MergeResult:
             continue
         _write_tombstone(conn, user_id, action,
                          r_changed if action.changed else r_verbatim)
+    drop_stale_tombstones(db, user_id)
 
     result.resurrected = list(plan.resurrected)
     db.flush()

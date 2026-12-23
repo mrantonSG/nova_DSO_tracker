@@ -81,7 +81,8 @@ from nova.sync_engine import (
     add_gap_records, apply_download, apply_merge, check_sync_preconditions,
     collect_files,
     commit_staged_files, finish_placements, placement_guard, sweep_sync_leftovers,
-    counter_rev, discard_staged, export_changes, feature_gaps, feature_tables,
+    counter_rev, discard_staged, drop_stale_tombstones, export_changes, feature_gaps,
+    feature_tables,
     file_slot_role, files_needed,
     file_source_path, missing_local_slots, move_replaced_files, natural_key,
     note_reconciled_features, parse_datetime, parse_features, plan_download,
@@ -1277,6 +1278,7 @@ def _complete_empty_sync(db, uid, rev_at_export, server_rev, hold_cursor=False) 
     state = db.scalars(select(SyncState).where(SyncState.user_id == uid)).first()
     if state is None:
         return
+    drop_stale_tombstones(db, uid)
     state.local_pushed_rev = max(state.local_pushed_rev or 0, int(rev_at_export))
     if not hold_cursor:
         state.server_cursor = int(server_rev)

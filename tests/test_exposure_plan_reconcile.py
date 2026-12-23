@@ -16,10 +16,10 @@ from flask import Flask
 import nova.sync_client as sync_client
 import nova.sync_job as sync_job
 from nova.blueprints.sync_api import sync_api_bp
-from nova.models import Project, SyncState, SyncToken
+from nova.models import Project, SyncState, SyncToken, SyncTombstone, UiPref
 from nova.sync_engine import (
-    KEY_CHANGED_AT, SYNC_FEATURES, Refusal, SyncRefused, export_changes,
-    note_reconciled_features, plan_merge, reconciled_features, start_pairing,
+    KEY_CHANGED_AT, PLAN_ORDER, SYNC_FEATURES, Refusal, SyncRefused, export_changes,
+    note_reconciled_features, plan_merge, reconciled_features, row_key, start_pairing,
 )
 from nova.sync_time import utc_now
 from nova.sync_transport import hash_token, new_token
@@ -28,6 +28,15 @@ from tests.test_sync_local_e2e import _FakeSession, _patch_sync_dirs, _TestSyncC
 
 HA, L, CLEARED = '{"Ha": 600}', '{"L": 120}', "{}"
 _ids = itertools.count(5001)
+
+
+def stale_tombstones(node):
+    """Deletion records of this side for a record that exists on it."""
+    alive = {(model.__tablename__, row_key(model, row))
+             for model in PLAN_ORDER for row in node.rows(model)}
+    return [(t.table_name, t.record_key) for t in node.rows(SyncTombstone)
+            if (t.table_name, t.record_key) in alive
+            or (t.table_name == "ui_prefs" and node.rows(UiPref))]
 
 
 class World:
@@ -120,6 +129,8 @@ class World:
             self.confirm(node, kind)
         node.db.expire_all()
         self.hub.db.expire_all()
+        for side in (node, self.hub):
+            assert stale_tombstones(side) == [], side.name
         return job["summary"]
 
 
