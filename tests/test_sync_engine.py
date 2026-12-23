@@ -1125,8 +1125,8 @@ def test_a_deferred_framing_is_re_offered_until_it_lands(local, hub):
     # The local holds a framing of the same name pointing at an object of its
     # own: until the two identities converge the incoming one cannot be told
     # apart from it, so it waits.
-    add_framing(local.db, local.uid, "Veil", object_record_uid="local-only",
-                ra=20.0)
+    own = add_object(local.db, local.uid, "Pelican").record_uid
+    add_framing(local.db, local.uid, "Veil", object_record_uid=own, ra=20.0)
 
     cursor = local.state().server_cursor or 0
     result = pull(local, hub)
@@ -1135,7 +1135,7 @@ def test_a_deferred_framing_is_re_offered_until_it_lands(local, hub):
     assert len(local.rows(SavedFraming)) == 1
 
     # The blocker goes, so the next pull offers it again and it lands.
-    local.db.delete(local.one(SavedFraming, object_record_uid="local-only"))
+    local.db.delete(local.one(SavedFraming, object_record_uid=own))
     local.commit()
     pull(local, hub)
 
@@ -1788,10 +1788,10 @@ def test_a_deferred_push_does_not_advance_the_watermark(local, hub):
     """(Correction 3) A hub that could not place a record must leave the local's
     watermark alone, or the next push would never offer it again."""
     hub_obj = add_object(hub.db, hub.uid, "Veil")
-    # A stale framing on the hub: it names the object but points at an identity
-    # that is no longer the object's own, which is what a delete-and-re-create
-    # leaves behind. It is what makes the incoming framing unresolvable.
-    add_framing(hub.db, hub.uid, "Veil", object_record_uid="retired-uid", ra=1.0)
+    # A framing on the hub that has the object's name but belongs to another
+    # object that is still there: the incoming framing is unresolvable.
+    other = add_object(hub.db, hub.uid, "Pelican").record_uid
+    add_framing(hub.db, hub.uid, "Veil", object_record_uid=other, ra=1.0)
 
     add_object(local.db, local.uid, "Veil")
     local_uid = local.one(AstroObject, object_name="Veil").record_uid
@@ -1802,11 +1802,11 @@ def test_a_deferred_push_does_not_advance_the_watermark(local, hub):
 
     assert result.deferred == [("saved_framings", local_uid)]
     assert (local.state().local_pushed_rev or 0) == watermark
-    assert [f.object_record_uid for f in hub.rows(SavedFraming)] == ["retired-uid"]
+    assert [f.object_record_uid for f in hub.rows(SavedFraming)] == [other]
 
     # Clear the blocker and push again: the same record is offered again, and
     # this time it lands under the identity its object has on the hub.
-    hub.db.delete(hub.one(SavedFraming, object_record_uid="retired-uid"))
+    hub.db.delete(hub.one(SavedFraming, object_record_uid=other))
     hub.commit()
     push(local, hub)
 

@@ -295,7 +295,8 @@ def test_a_record_the_hub_deferred_is_offered_again_after_a_pull(world):
     """The hub could not place it, and the same sync pulled something."""
     client = _pair(world)
     add_object(world.hub.db, world.hub.uid, "Veil")
-    add_framing(world.hub.db, world.hub.uid, "Veil", object_record_uid="retired-uid", ra=1.0)
+    other = add_object(world.hub.db, world.hub.uid, "Pelican").record_uid
+    add_framing(world.hub.db, world.hub.uid, "Veil", object_record_uid=other, ra=1.0)
     world.hub.commit()
     add_object(client.db, client.uid, "Veil")
     uid = client.one(AstroObject, object_name="Veil").record_uid

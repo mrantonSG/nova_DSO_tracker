@@ -3996,20 +3996,32 @@ def _plan_record(db, builder: _Builder, model: type, record: dict, index: dict,
         uid = values.get(column)
         if uid and uid in builder.remap:
             values[column] = builder.remap[uid]
+            if column == "object_record_uid" and model is SavedFraming:
+                key = values[column]    # its key is its object's UID
 
     existing = index.get(table, {}).get(key)
     if existing is None and model is SavedFraming:
-        # A framing the receiver holds without an object UID is keyed by its
-        # name. If the name is the one this record carries, it is the same
-        # framing: adopt the incoming UID rather than treating it as a clash.
-        name_key = str(values.get("object_name") or "").strip()
-        candidate = index.get(table, {}).get(name_key)
-        if candidate is not None and not (candidate.object_record_uid or "").strip():
-            _plan_record_update(db, builder, model, record, values, name_key,
+        # A framing the receiver holds without an object UID, or under the UID of
+        # an object that is gone (deleted and added again), is the same framing
+        # if it has this record's name: adopt the incoming UID rather than
+        # treating it as a clash.
+        candidate = unique_index[model].get(str(values.get("object_name") or ""))
+        objects = index[AstroObject.__tablename__]
+        if candidate is not None and candidate.object_record_uid not in objects:
+            old_key = row_key(model, candidate)
+            _plan_record_update(db, builder, model, record, values, old_key,
                                 candidate, unique_index)
-            action = builder.by_key.get((table, name_key))
+            action = builder.by_key.get((table, old_key))
+            if action is None and candidate.object_record_uid:
+                # This side's content stays, but it moves to the new object too.
+                action = Action(OP_UPDATE, table, old_key, True,
+                                {"object_record_uid": key}, candidate.id,
+                                _identity_values(model, candidate),
+                                _row_links(model, candidate))
+                builder.add(action)
+                builder.count_updated(table)
             if action is not None:
-                index[table].pop(name_key, None)
+                index[table].pop(old_key, None)
                 index[table][key] = candidate
                 builder.rekey(action, key)
             return
@@ -4043,7 +4055,7 @@ def _plan_record(db, builder: _Builder, model: type, record: dict, index: dict,
                     table, key, "deferred",
                     {"reason": "object_identity_unresolved", "name": wanted},
                 ))
-                builder.deferred.append((table, key))
+                builder.deferred.append((table, natural_key(model, record)))
                 return
 
     builder.inserts.append((table, key))
