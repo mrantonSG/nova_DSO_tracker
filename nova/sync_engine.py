@@ -3640,6 +3640,9 @@ class _Builder:
         self.manifest: dict = {}
         # (table, key, slot) of every file the sender has but cannot send.
         self.unsent: set = set()
+        # Whether the default location is the sender's choice, so that its name
+        # means the sender's location (a new ui_prefs record always is).
+        self.peers_default = False
         # The local user, so file digests can be read from disk.
         self.user = None
         # The instance directory those digests are read under. Production leaves
@@ -3743,20 +3746,28 @@ def _plan_links_to(db, builder: _Builder, owner_model: type, old_uid, old_name,
 
 
 def _plan_pref_location(db, builder: _Builder, old_name: str,
-                        new_name: str) -> None:
+                        new_name: str, peers: bool = False) -> None:
     """Repoint ui_prefs' default_location at a location's new name.
+
+    `peers`: the renamed location is the sender's, not one of this side. Two
+    locations can have had this name, one on each side, and the setting means
+    the one of the side that chose it.
 
     The blob is a synced column, so this is a changed write: the receiver
     decided it, and it travels back to the side that sent the rename.
     """
     table = UiPref.__tablename__
     row = db.scalars(select(UiPref).where(UiPref.user_id == builder.user_id)).first()
-    if row is None or _blob_default_location(row.json_blob) != old_name:
+    action = builder.by_key.get((table, UI_PREF_KEY))
+    if (row is None and action is None) or peers != (row is None or builder.peers_default):
         return
-    settings = _prefs_settings(row.json_blob)
+    # As this plan leaves it, or the other settings it brings would be lost.
+    blob = action.values["json_blob"] if action is not None else row.json_blob
+    if _blob_default_location(blob) != old_name:
+        return
+    settings = _prefs_settings(blob)
     settings["default_location"] = new_name
     blob = json.dumps(settings, ensure_ascii=False)
-    action = builder.by_key.get((table, UI_PREF_KEY))
     if action is not None:
         action.values["json_blob"] = blob
         action.changed = True
@@ -4115,10 +4126,11 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
 
     incoming_at = builder.to_local_clock(parse_datetime(record.get(KEY_CHANGED_AT)))
     if model is UiPref:
+        newer = incoming_at > (existing.sync_changed_at or datetime.min)
+        builder.peers_default = bool(_blob_default_location(values.get("json_blob"))) and (
+            newer or not _blob_default_location(existing.json_blob))
         merged, differs = _merge_prefs_blob(
-            existing.json_blob, values.get("json_blob"),
-            incoming_at > (existing.sync_changed_at or datetime.min),
-        )
+            existing.json_blob, values.get("json_blob"), newer)
         if not differs:
             return
         values["json_blob"] = merged
@@ -4347,6 +4359,8 @@ def _settle_names(db, builder: _Builder, index: dict, tell_inserts: bool) -> Non
                 builder.count_updated(table)
                 continue
             action.values[column] = fresh
+            if model is Location and builder.side == "server" and tell_inserts:
+                _plan_pref_location(db, builder, wanted, fresh, peers=True)
             action.keep_stamp = False
             action.changed = action.changed or action.op == OP_UPDATE or tell_inserts
         if builder.side == "local":
