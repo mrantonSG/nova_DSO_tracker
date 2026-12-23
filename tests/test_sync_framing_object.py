@@ -57,6 +57,7 @@ def test_the_framing_moves_to_the_new_object(world, side, framed):
     client, other = _start(world, framed)
     here, there = (client, world.hub) if side == "client" else (world.hub, client)
     _add_again(here)
+    world.later()
     _save(there, "first")
     _settle(world, (client, other), "first")
     for number, node in enumerate((client, other, world.hub)):      # and stays reachable
@@ -76,5 +77,6 @@ def test_a_framing_left_on_the_gone_object_by_an_older_version(world, newer):
             framing.object_record_uid = "gone"
             node.commit()
     for node in ((client, world.hub) if newer == "hub" else (world.hub, client)):
+        world.later()
         _save(node, f"saved on {'hub' if node is world.hub else 'client'}")
     _settle(world, (client, other), f"saved on {newer}")

@@ -7,6 +7,7 @@ own in-memory database, with an "older version" being a side that advertises
 no features.
 """
 import itertools
+from datetime import timedelta
 
 
 import pytest
@@ -22,7 +23,7 @@ from nova.sync_engine import (
 )
 from nova.sync_time import utc_now
 from nova.sync_transport import hash_token, new_token
-from tests.test_sync_engine import HUB_URL, Node, add_project
+from tests.test_sync_engine import HUB_URL, Node, a_second_passes, add_project
 from tests.test_sync_local_e2e import _FakeSession, _patch_sync_dirs, _TestSyncClient
 
 HA, L, CLEARED = '{"Ha": 600}', '{"L": 120}', "{}"
@@ -78,9 +79,23 @@ class World:
                         sync_job.parse_features if version == "new"
                         else (lambda raw: frozenset()))
 
+    def later(self):
+        """a_second_passes() everywhere, for the time of the last sync too (and
+        the note that belongs to that sync)."""
+        for node in self.nodes:
+            node.commit()
+            settled = reconciled_features(node.db, node.user)
+            a_second_passes(node.db)
+            state = node.state()
+            if state is not None and state.last_sync_at is not None:
+                state.last_sync_at -= timedelta(seconds=1)
+                node.commit()
+                if settled:
+                    note_reconciled_features(node.db, node.user, settled)
+
     def plan(self, node, kind="sync"):
         """Phase 1. Returns the job as the summary page would read it."""
-        node.db.expire_all()
+        self.later()            # what happens during the sync is later than all before
         job = sync_job._new_job(node.uid, kind)
         sync_job.save_job(node.uid, job)
         phase = sync_job._phase1_download if kind == "download" else sync_job._phase1_sync
@@ -95,6 +110,7 @@ class World:
         self.hub.db.expire_all()
         job = sync_job.load_job(node.uid)
         assert job["phase"] == "done", job
+        self.later()            # and what happens after it, later than what it wrote
         return job
 
     def run(self, node, kind="sync"):
@@ -247,8 +263,10 @@ def test_a_project_deleted_on_the_hub_after_the_summary_stays_deleted(world):
 def test_different_plans_newest_wins_and_is_reported(world, newer):
     client = _plan_on_an_old_hub(world, HA)
     world.hub_version("new")
+    world.later()
     _set(world.hub, L)
     if newer == "local":
+        world.later()
         _set(client, HA, goals="g2")
     summary = world.run(client)
     assert [(c["table"], c["name"], c["kept"]) for c in summary["conflicts"]] == [

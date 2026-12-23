@@ -34,6 +34,7 @@ from nova.sync_job import (
 from nova.sync_time import utc_now
 from nova.sync_transport import hash_token, load_push_session, new_token
 from nova.blueprints.sync_api import sync_api_bp
+from tests.test_sync_engine import a_second_passes
 
 HUB_URL = "https://hub.invalid"
 PNG = b"\x89PNG\r\n\x1a\n" + b"hub-photo-bytes" * 16
@@ -178,6 +179,12 @@ def _hub_query(harness, fn):
         return fn(db)
     finally:
         harness["hub_session"].remove()
+
+
+def _later(harness):
+    """See a_second_passes()."""
+    _hub_query(harness, a_second_passes)
+    a_second_passes(harness["local_db"])
 
 
 def _local_query(harness, fn):
@@ -381,6 +388,7 @@ def test_sync_now_both_directions(harness):
     shared_local = _local_query(harness, lambda db: db.query(AstroObject).filter_by(user_id=uid, object_name="SHARED").one())
     shared_local.ra_hours = 2.0
     harness["local_db"].commit()
+    _later(harness)
 
     def hub_edit(db):
         shared = db.query(AstroObject).filter_by(user_id=999, object_name="SHARED").one()
@@ -790,6 +798,7 @@ def _sync_shared_objects(harness, count, *, prefix="OBJ"):
     confirm_job(harness["app"], uid)
     st = _wait(uid, lambda s: s.get("phase") in ("done", "failed"))
     assert st["phase"] == "done", st
+    _later(harness)
 
 
 def _hub_delete_all_objects(harness):
@@ -1459,6 +1468,7 @@ def _download_one_photo(harness, data=BIG):
     st = _wait(uid, lambda s: s.get("phase") in ("done", "failed"))
     assert st["phase"] == "done", st
     assert _sha256_of_bytes(data) in _local_photo_digests(harness)
+    _later(harness)
 
 
 def test_a_file_the_hub_lost_is_restored_through_repair(harness):

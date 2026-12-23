@@ -90,6 +90,7 @@ def test_the_setting_follows_the_location_that_was_chosen(world, monkeypatch, st
     clients = _synced(world, monkeypatch)
     mine = _same_location(world, clients[0])
     for side, change in steps:
+        world.later()
         _choose(monkeypatch, clients[0] if side == "client" else world.hub, **change)
     _sync(world, *clients)
     _assert_all(world, clients, **want)
@@ -133,6 +134,7 @@ def test_a_rig_or_project_with_a_number_changes_no_setting(world, monkeypatch, m
         add(node.db, node.uid, "Dup")
     here, there = (world.hub, clients[0]) if later == "client" else (clients[0], world.hub)
     _choose(monkeypatch, here, order="fr-asc", mine=1)
+    world.later()
     _choose(monkeypatch, there, altitude_threshold=30)
     _sync(world, *clients)
     _assert_all(world, clients, default_location="Dup", mine=1, altitude_threshold=30)

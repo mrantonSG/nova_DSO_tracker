@@ -17,6 +17,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from nova import SYNC_TABLES
 from nova.models import (
     Base, AstroObject, Component, DbUser, HorizonPoint, JournalSession, Location,
     Project, Rig, SavedFraming, SavedView, SyncCounter, SyncState, SyncTombstone,
@@ -205,6 +206,20 @@ def stamp(db, model, row_id, moment):
                {"m": moment.strftime("%Y-%m-%d %H:%M:%S.%f"), "i": row_id})
     db.commit()
     db.expire_all()
+
+
+def a_second_passes(*dbs):
+    """Every change so far, on all sides, gets a time one second earlier: the
+    order and the time between them stay. Without it two edits of a test are
+    milliseconds apart, and a pause while the sync compares the two clocks is
+    enough to swap them. Give it the database of every side."""
+    for db in dbs:
+        for table, column in [*((table, "sync_changed_at") for table in SYNC_TABLES),
+                              ("sync_tombstones", "deleted_at")]:
+            db.execute(text(f"UPDATE {table} SET {column} = datetime(substr({column}, 1, 19), "
+                            f"'-1 second') || substr({column}, 20)"))
+        db.commit()
+        db.expire_all()
 
 
 def make_payload(records=None, tombstones=None, rev=0, fmt=PAYLOAD_FORMAT):

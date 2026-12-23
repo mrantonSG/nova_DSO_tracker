@@ -64,6 +64,7 @@ def test_a_framing_edited_later_elsewhere_stays_with_its_rig(world, monkeypatch,
     client, other = _synced(world)
     here, there = (client, world.hub) if side == "client" else (world.hub, client)
     _delete_rig(monkeypatch, here, "Framed")
+    world.later()
     there.one(SavedFraming, object_name="M 1").survey = "edited later"
     there.commit()
     for _ in range(2):

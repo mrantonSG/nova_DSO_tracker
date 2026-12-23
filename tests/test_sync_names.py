@@ -204,8 +204,8 @@ def test_a_rename_without_a_collision_is_stored_as_received(world):
     """Not touched by any of this: the sender's stamp, and nothing comes back."""
     client = _pair(world)
     _rename(client, Project, "A", "Y")
-    stamp = client.one(Project, name="Y").sync_changed_at
     assert _counts(world.run(client)) == [0, 1, 0, 0, 0, 0]
+    stamp = client.one(Project, name="Y").sync_changed_at       # nothing came back: its own
     assert abs((world.hub.one(Project, name="Y").sync_changed_at - stamp).total_seconds()) < 1
     _settle(world, client)
 
@@ -274,6 +274,7 @@ def test_added_again_while_the_other_side_edited_the_old_one(world, side):
     other = world.hub if side == "client" else client
     _delete(node, Project, "A")
     add_project(node.db, node.uid, "again-N", "A")
+    world.later()
     other.one(Project, name="A").goals = "edited"
     other.commit()
     world.run(client)
@@ -321,6 +322,7 @@ def test_started_over_while_the_other_side_edited_the_session(world, model, side
     if old_client:
         world.client_version("old")
     _start_over(_node(world, client, side), model)
+    world.later()
     other = _node(world, client, "hub" if side == "client" else "client")
     other.one(JournalSession, external_id="s-A").notes = "edited later"
     other.commit()

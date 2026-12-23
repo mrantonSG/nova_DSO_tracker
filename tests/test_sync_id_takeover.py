@@ -115,10 +115,12 @@ def test_an_object_added_again_on_the_hub(world, variant):
     world.run(client)
     if before:
         _edit(client, *before)
+        world.later()
     _readd(world.hub, *again)
     uid = _look(world.hub)[0]
     assert uid != _look(client)[0]
     if after:
+        world.later()
         _edit(client, *after)
 
     summary = world.run(client)
@@ -140,6 +142,7 @@ def test_an_object_added_separately_on_both_sides(world, hub, cli, first, kept):
     client = world.client()
     sides = [(world.hub, hub), (client, cli)]
     for node, content in sides if first == "hub" else sides[::-1]:
+        world.later()
         _add(node, *content)
     uid = _look(world.hub)[0]
     summary = world.run(client)

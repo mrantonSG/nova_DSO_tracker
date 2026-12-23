@@ -49,6 +49,7 @@ def test_plan_on_the_computer_photo_on_the_server(world, monkeypatch, change, go
     before, form, photo = PHOTO[change]
     clients = _synced_photo(world, monkeypatch, "project", photo=before)
     _save_plan(monkeypatch, clients[0], goals=goals)
+    world.later()
     _save(monkeypatch, world.hub, "project", text="from the server", **form)
     summary = world.run(clients[0])
     assert _lines(summary) == [
@@ -64,6 +65,7 @@ def test_plan_on_the_server_photo_on_the_computer(world, monkeypatch, change, go
     before, form, photo = PHOTO[change]
     clients = _synced_photo(world, monkeypatch, "project", photo=before)
     _save_plan(monkeypatch, world.hub, goals=goals)
+    world.later()
     _save(monkeypatch, clients[0], "project", text="from the computer", **form)
     summary = world.run(clients[0])
     assert _lines(summary) == [
@@ -79,6 +81,7 @@ def test_plan_on_one_computer_photo_on_the_other(world, monkeypatch, change, ord
     before, form, photo = PHOTO[change]
     clients = _synced_photo(world, monkeypatch, "project", photo=before)
     _save_plan(monkeypatch, clients[0])
+    world.later()
     _save(monkeypatch, clients[1], "project", text="later", **form)
     _sync(world, *(clients[i] for i in ORDERS[order]))
     _assert_all(world, clients, "project", "later", photo)
@@ -89,6 +92,7 @@ def test_plan_added_after_the_photo(world, monkeypatch):
     """The plan is then the later change. A photo the computer never had still arrives."""
     clients = _synced_photo(world, monkeypatch, "project")
     _save(monkeypatch, world.hub, "project", photo=b"newer")
+    world.later()
     _save_plan(monkeypatch, clients[0], goals="later")
     assert _lines(world.run(clients[0])) == ["P — this computer's version kept"]
     _sync(world, *clients)
@@ -100,6 +104,7 @@ def test_both_have_a_plan_or_an_emptied_one(world, monkeypatch):
     """Nothing of the older copy is used, so the message does not name a plan."""
     clients = _synced_photo(world, monkeypatch, "project", photo=b"first")
     _save_plan(monkeypatch, clients[0], hours="5")
+    world.later()
     _save_plan(monkeypatch, world.hub)
     _save(monkeypatch, world.hub, "project", photo=b"newer")
     assert _lines(world.run(clients[0])) == ["P — server version kept"]
@@ -111,7 +116,7 @@ def test_both_have_a_plan_or_an_emptied_one(world, monkeypatch):
     world.hub.commit()
     _sync(world, *clients)
     clients[0].one(Project, id="p2").exposure_plan = "{}"       # a target set and removed
-    clients[0].commit()
+    world.later()
     world.hub.one(Project, id="p2").goals = "server"
     world.hub.commit()
     assert _lines(world.run(clients[0])) == ["Q — server version kept"]
@@ -120,6 +125,7 @@ def test_both_have_a_plan_or_an_emptied_one(world, monkeypatch):
 def test_the_older_photo_is_not_even_sent(world, monkeypatch):
     clients = _synced_photo(world, monkeypatch, "project", photo=b"first")
     _save_plan(monkeypatch, clients[0])
+    world.later()
     _save(monkeypatch, world.hub, "project", text="server", photo=b"newer")
     files = world.plan(clients[0])["summary"]["files"]
     assert (files["up"], files["up_place"]) == (0, 0)
@@ -134,11 +140,14 @@ def test_a_computer_that_does_not_know_hours_plans(world, monkeypatch, change, l
     world.client_version("old")
     if plan_on == "server":
         _save_plan(monkeypatch, world.hub)
+        world.later()
     if later == "server":
         _save(monkeypatch, clients[0], "project", text="earlier")
+        world.later()
         _save(monkeypatch, world.hub, "project", text="later", **form)
     else:
         _save(monkeypatch, world.hub, "project", text="earlier")
+        world.later()
         _save(monkeypatch, clients[0], "project", text="later", **form)
     kept = {"server": "P — server version kept", "computer": "P — this computer's version kept"}
     assert _lines(world.run(clients[0])) == [kept[later]]
@@ -180,6 +189,7 @@ def test_renamed_and_a_newer_session_photo(world, monkeypatch, kind, change, ren
                     else (world.hub, clients[0]))
     _save_session(monkeypatch, older, "5")
     _rename(monkeypatch, older, kind, "B", "New")
+    world.later()
     _save_session(monkeypatch, newer, "9", **form)
     _sync(world, *clients)
     for node in (world.hub, *clients):

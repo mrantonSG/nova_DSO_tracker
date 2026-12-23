@@ -80,6 +80,7 @@ def _assert_all(world, clients, kind, *state):
 def test_added_on_the_server_edited_on_the_computer(world, monkeypatch, kind):
     clients = _synced(world, monkeypatch, kind)
     _save(monkeypatch, world.hub, kind, photo=b"server")
+    world.later()
     _save(monkeypatch, clients[0], kind, text="later")
     _sync(world, *clients)
     _assert_all(world, clients, kind, "later", b"server")
@@ -92,6 +93,7 @@ def test_added_on_the_server_edited_on_the_computer(world, monkeypatch, kind):
 def test_a_newer_photo_on_the_computer_stays(world, monkeypatch, kind):
     clients = _synced(world, monkeypatch, kind)
     _save(monkeypatch, world.hub, kind, photo=b"server")
+    world.later()
     _save(monkeypatch, clients[0], kind, text="later", photo=b"computer")
     _sync(world, *clients)
     _assert_all(world, clients, kind, "later", b"computer")
@@ -101,6 +103,7 @@ def test_a_newer_photo_on_the_computer_stays(world, monkeypatch, kind):
 def test_a_photo_added_on_the_computer_during_the_sync_stays(world, monkeypatch, kind):
     clients = _synced(world, monkeypatch, kind)
     _save(monkeypatch, world.hub, kind, photo=b"server")
+    world.later()
     _save(monkeypatch, clients[0], kind, text="later")
     # The sync stops ("changed meanwhile"), as for any record edited during it.
     assert _sync_with(world, clients[0], APPLYING, lambda: _save(
@@ -115,6 +118,7 @@ def test_a_photo_too_large_to_travel_stays_on_the_computer(world, monkeypatch, k
     """The computer has a photo the sync cannot carry: not one it never had."""
     clients = _synced(world, monkeypatch, kind)
     _save(monkeypatch, world.hub, kind, photo=b"server")
+    world.later()
     _save(monkeypatch, clients[0], kind, text="later", photo=b"large" * 100)
     cap = sync_engine.file_cap
     monkeypatch.setattr(sync_engine, "file_cap", lambda role: min(cap(role), 200))
@@ -131,10 +135,12 @@ def test_replaced_or_removed_on_the_server(world, monkeypatch, kind, change):
     """Both sides know the photo, so it belongs to the record: the newer one wins."""
     clients = _synced(world, monkeypatch, kind, photo=b"first")
     _save(monkeypatch, clients[0], kind, text="earlier")
+    world.later()
     _save(monkeypatch, world.hub, kind, text="server", **change)
     _sync(world, *clients)
     _assert_all(world, clients, kind, "server", change.get("photo"))
     _save(monkeypatch, world.hub, kind, photo=b"second")
+    world.later()
     _save(monkeypatch, clients[0], kind, text="later")
     summary = world.run(clients[0])
     assert [c["kept"] for c in summary["conflicts"]] == ["local"]
@@ -147,6 +153,7 @@ def test_replaced_or_removed_on_the_server(world, monkeypatch, kind, change):
 def test_removed_on_the_computer_stays_removed(world, monkeypatch, kind):
     clients = _synced(world, monkeypatch, kind, photo=b"first")
     _save(monkeypatch, world.hub, kind, text="server", photo=b"server")
+    world.later()
     _save(monkeypatch, clients[0], kind, text="later", remove=True)
     _sync(world, *clients)
     _assert_all(world, clients, kind, "later", None)

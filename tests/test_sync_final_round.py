@@ -36,7 +36,7 @@ from test_sync_local_e2e import (  # noqa: F401  (harness is a fixture)
     BIG, HUB_URL, PNG, _CommitFailsOnce, _FakeSession, _TestSyncClient,
     _download_one_photo, _file_digest, _hub, _hub_dies_before_placing,
     _hub_owed, _hub_photo_digests, _hub_query, _hub_staging, _local_photo_digests,
-    _local_query, _mark_downloaded, _obj, _patch_sync_dirs, _run_phase1,
+    _later, _local_query, _mark_downloaded, _obj, _patch_sync_dirs, _run_phase1,
     _session, _sha256_of_bytes, _stamp, _sync_to_done, _wait, _write_upload,
     harness,
 )
@@ -181,6 +181,7 @@ def test_m2_a_browser_upload_during_the_settle_hashing_wins(harness, monkeypatch
     st = _hub_dies_before_placing(harness, monkeypatch)
     assert st["phase"] == "failed", st
     assert [e["sha256"] for e in _hub_owed(harness)] == [_sha256_of_bytes(BIG)]
+    _later(harness)
 
     browser = PNG + b"-browser-on-the-hub"
     real_index = engine.staged_index
