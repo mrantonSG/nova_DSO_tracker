@@ -337,9 +337,11 @@ def delete_rig():
             return redirect(url_for('core.config_form'))
         framings_deleted = 0
         if rig_to_delete.record_uid:
-            framings_deleted = db.query(SavedFraming).filter_by(
-                user_id=g.db_user.id, rig_record_uid=rig_to_delete.record_uid
-            ).delete(synchronize_session=False)
+            # One by one: a bulk DELETE raises no ORM event and leaves no tombstone.
+            for framing in db.query(SavedFraming).filter_by(
+                    user_id=g.db_user.id, rig_record_uid=rig_to_delete.record_uid):
+                db.delete(framing)
+                framings_deleted += 1
         db.delete(rig_to_delete)
         db.commit()
         if framings_deleted:
