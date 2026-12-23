@@ -3638,6 +3638,8 @@ class _Builder:
         self.skipped_files: list[FileRef] = []
         self.orphaned_files: list[FileRef] = []
         self.manifest: dict = {}
+        # (table, key, slot) of every file the sender has but cannot send.
+        self.unsent: set = set()
         # The local user, so file digests can be read from disk.
         self.user = None
         # The instance directory those digests are read under. Production leaves
@@ -4208,6 +4210,12 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
         return
     # A hub that takes the record but keeps a value the sender lacks hands the
     # result back: under the verbatim rev the sender would never see the value.
+    # So for a file: a slot the record leaves out never had one there, unless
+    # the sender said that it has one that cannot travel.
+    named = record.get(KEY_FILES) or {}
+    keeps = keeps or any(
+        getattr(existing, slot) and slot not in named and (table, key, slot) not in builder.unsent
+        for slot in _FILE_SLOTS.get(model, ()))
     back = keeps and not decided and builder.side == "server"
     builder.add(Action(OP_UPDATE, table, key, decided or back or kept, values, existing.id,
                        _identity_values(model, existing),
@@ -4667,6 +4675,8 @@ def plan_merge(db, user, payload, *, side: str, offset_seconds: float = 0.0,
     builder.user = user
     builder.instance_path = instance_path
     builder.manifest = payload.get("files") or {}
+    builder.unsent = {(s.get("table"), str(s.get("key")), s.get("slot"))
+                      for s in payload.get("skipped_files") or [] if isinstance(s, dict)}
     if side == "local":
         builder.pushed_rev = pushed_watermark(db, uid)
     elif user is not None:
