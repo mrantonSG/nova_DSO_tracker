@@ -4299,6 +4299,18 @@ def _plan_tombstone(db, builder: _Builder, tombstone: dict, index: dict,
         builder.count_updated(table)
         return
 
+    if model is AstroObject and key in builder.remap.values():
+        # Deleted there and added again with the same content: phase 1 unified
+        # the two and had nothing to write. The row stays, and goes back under
+        # the UID it has here. Its stamp stays too: nobody edited it, so an edit
+        # on another computer still wins.
+        builder.add(Action(OP_UPDATE, table, key, True,
+                           {KEY_CHANGED_AT: existing.sync_changed_at}, existing.id,
+                           _identity_values(model, existing),
+                           _row_links(model, existing), keep_stamp=True))
+        builder.count_updated(table)
+        return
+
     builder.add(Action(OP_DELETE, table, key, False, {}, existing.id,
                        _identity_values(model, existing),
                        _row_links(model, existing)))
