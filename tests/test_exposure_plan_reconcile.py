@@ -17,8 +17,8 @@ import nova.sync_job as sync_job
 from nova.blueprints.sync_api import sync_api_bp
 from nova.models import Project, SyncState, SyncToken
 from nova.sync_engine import (
-    KEY_CHANGED_AT, SYNC_FEATURES, Refusal, SyncRefused, export_changes, plan_merge,
-    reconciled_features, start_pairing,
+    KEY_CHANGED_AT, SYNC_FEATURES, Refusal, SyncRefused, export_changes,
+    note_reconciled_features, plan_merge, reconciled_features, start_pairing,
 )
 from nova.sync_time import utc_now
 from nova.sync_transport import hash_token, new_token
@@ -443,4 +443,15 @@ def test_a_settled_plan_is_not_counted_as_unsynced(world):
     world.hub_version("new")
     world.run(client)
     world.run(client)
+    assert world.plan(client, "download")["summary"]["unsynced_local_changes"] == 0
+
+
+def test_an_upgrade_does_not_count_the_hubs_plan_as_unsynced(world):
+    """The plans were compared before; the new version brings a feature without a column."""
+    client = _plan_on_an_old_hub(world)
+    world.hub_version("new")
+    world.run(client)
+    _assert_settled(world, client)
+    note_reconciled_features(client.db, client.user, ["exposure_plan"])
+    _set(world.hub, L)
     assert world.plan(client, "download")["summary"]["unsynced_local_changes"] == 0

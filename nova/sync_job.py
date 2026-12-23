@@ -70,7 +70,7 @@ from nova.models import (DB_PATH, INSTANCE_PATH, DbUser, JournalSession,
                          SyncState, UiPref, UserCustomFilter)
 from nova.sync_client import SyncClient, SyncTransportError
 from nova.sync_engine import (
-    KEY_CHANGED_AT, NULL_MEANS_ABSENT, REFUSAL_BAD_FILE_REF, REFUSAL_FILE_EXISTS,
+    FEATURE_COLUMNS, KEY_CHANGED_AT, NULL_MEANS_ABSENT, REFUSAL_BAD_FILE_REF, REFUSAL_FILE_EXISTS,
     REFUSAL_MASS_DELETE, REFUSAL_NOT_PAIRED, REFUSAL_PLAN_STALE,
     REFUSAL_STAMP_MISMATCH,
     REFUSAL_SERVER_UNTOUCHED, REFUSAL_SYNC_RUNNING,
@@ -609,6 +609,8 @@ def _unsynced_local_count(db, user, snapshot=None, features=frozenset()) -> int:
     count = sum(len(v) for v in payload.get("records", {}).values()) + len(payload.get("tombstones") or [])
     if snapshot is None:
         return count
+    # Only a feature that gates a column can have held a value back.
+    features = features & FEATURE_COLUMNS.keys()
     settled = bool(features) and features <= reconciled_features(db, user)
     for model, columns in NULL_MEANS_ABSENT.items():
         table = model.__tablename__

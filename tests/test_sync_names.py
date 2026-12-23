@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 import nova.sync_engine as sync_engine
 import nova.sync_job as sync_job
 from nova.blueprints.sync_tokens import renamed_message
-from nova.models import JournalSession, Location, Project, Rig, session_projects
+from nova.models import AstroObject, JournalSession, Location, Project, Rig, session_projects
 from nova.sync_client import SyncClient
 from nova.sync_engine import SyncRefused, export_snapshot, natural_key
 from nova.sync_job import load_job
@@ -19,7 +19,9 @@ from tests.test_exposure_plan_reconcile import (  # noqa: F401  (world: fixture)
     HA, _assert_settled, _counts, world,
 )
 from tests.test_sync_edit_during_sync import STAGES, _sync_with
-from tests.test_sync_engine import add_location, add_project, add_rig, add_session
+from tests.test_sync_engine import (
+    add_location, add_object, add_project, add_rig, add_session,
+)
 from tests.test_sync_local_e2e import PNG, _TestSyncClient, _write_upload
 
 NAME = {Project: "name", Rig: "rig_name", Location: "name"}
@@ -217,6 +219,17 @@ def test_a_suffix_given_by_hand_is_not_reported(world):
     assert _by_id(client)["A"] == "A (2)"
 
 
+@pytest.mark.parametrize("model", MODELS)
+def test_a_suffix_given_by_hand_with_a_new_record_is_not_reported(world, model):
+    """The new record took the old name: nothing was used twice."""
+    client = _pair(world, model)
+    _rename(world.hub, model, "A", "A (2)")
+    ADD[model](world.hub, "A")
+    world.run(client)
+    assert _told(client) == [[], []]
+    assert _names(client, model) == ["A", "A (2)", "B", "C"]
+
+
 # --- New records ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("model", MODELS)
@@ -271,6 +284,83 @@ def test_added_again_while_the_other_side_edited_the_old_one(world, side):
     assert client.one(Project, name=old).goals == "edited"
 
 
+# --- A record deleted and added again while something still points at the old one -----------------
+
+def _in_use(world, model):
+    """A client in sync: record A with a session that names it."""
+    client = world.client()
+    row = ADD[model](client, "A")
+    links = ({"project_id": row.id} if model is Project else
+             {LINK[model][0]: row.record_uid, LINK[model][1]: "A"})
+    session = add_session(client.db, client.uid, "s-A", **links)
+    if model is Project:
+        session.projects = [row]
+    client.commit()
+    world.run(client)
+    _assert_settled(world, client)
+    return client
+
+
+def _start_over(node, model):
+    """The session and record A are deleted, and a new A is added."""
+    node.db.delete(node.one(JournalSession, external_id="s-A"))
+    node.db.delete(node.one(model, **{NAME[model]: "A"}))
+    node.commit()
+    if model is Project:
+        add_project(node.db, node.uid, "again-A", "A")
+    else:
+        ADD[model](node, "A")
+
+
+@pytest.mark.parametrize("old_client", [False, True])
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("side", SIDES)
+def test_started_over_while_the_other_side_edited_the_session(world, model, side, old_client):
+    """The edited session stays, and so does the record it names: the plan must
+    see that, or the apply refuses it again and again (plan_stale)."""
+    client = _in_use(world, model)
+    if old_client:
+        world.client_version("old")
+    _start_over(_node(world, client, side), model)
+    other = _node(world, client, "hub" if side == "client" else "client")
+    other.one(JournalSession, external_id="s-A").notes = "edited later"
+    other.commit()
+    world.run(client)
+    world.run(client)
+    assert _names(world.hub, model) == ["A", "A (2)"]
+    assert world.hub.one(JournalSession, external_id="s-A").notes == "edited later"
+    if old_client:
+        return              # one from before 7.5.1 is not told the new names
+    assert _by_key(client, model) == _by_key(world.hub, model)
+    if (model, side) != (Project, "hub"):
+        # There the hub drops the session's link to the project it deleted, and
+        # the client keeps it: an older gap, not a matter of names.
+        _settle(world, client, model)
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_started_over_on_the_hub_while_an_object_becomes_one(world, model):
+    """The client's new session gets the hub's object: that write leaves its link
+    to the old record alone, so the old record is still in use."""
+    client = _in_use(world, model)
+    mine = add_object(client.db, client.uid, "M 1")
+    old = client.one(model, **{NAME[model]: "A"})
+    links = ({"project_id": old.id} if model is Project else
+             {LINK[model][0]: old.record_uid, LINK[model][1]: "A"})
+    session = add_session(client.db, client.uid, "s-new", object_name="M 1",
+                          object_record_uid=mine.record_uid, **links)
+    if model is Project:
+        session.projects = [old]
+    client.commit()
+    add_object(world.hub.db, world.hub.uid, "M 1")
+    _start_over(world.hub, model)
+    for _ in range(2):
+        world.run(client)
+    session = client.one(JournalSession, external_id="s-new")
+    assert session.object_record_uid == world.hub.rows(AstroObject)[0].record_uid
+    _settle(world, client, model)
+
+
 # --- Suffixes ------------------------------------------------------------------------------
 
 def test_a_suffix_never_grows_and_stays_put(world):
@@ -292,17 +382,18 @@ def test_a_suffix_never_grows_and_stays_put(world):
 
 
 @pytest.mark.parametrize("name,plain", [
-    ("M31 (2)", "M31"), ("M31 (99)", "M31"), ("M31 (2025) (2)", "M31 (2025)"),
-    ("M31 (2025)", None), ("M31 (100)", None), ("M31 (1)", None), ("M31 (0)", None),
+    ("M31 (2)", "M31"), ("M31 (9)", "M31"), ("M31 (2025) (2)", "M31 (2025)"),
+    ("M31 (2025)", None), ("Refractor (80)", None), ("M31 (10)", None), ("M31 (1)", None), ("M31 (0)", None),
     ("M31 (02)", None), ("M31(2)", None), ("M31 (2) b", None), ("(2)", None), (" (2)", None),
 ])
-def test_only_2_to_99_is_a_suffix(name, plain):
+def test_only_2_to_9_is_a_suffix(name, plain):
     assert sync_engine._plain_name(name) == (plain or name)
 
 
 @pytest.mark.parametrize("model", [Project, Rig])
 @pytest.mark.parametrize("name,second,third", [
     ("M31 (2025)", "M31 (2025) (2)", "M31 (2025) (3)"),
+    ("Refractor (80)", "Refractor (80) (2)", "Refractor (80) (3)"),
     ("M31 (2)", "M31 (3)", "M31 (4)"),
 ])
 def test_a_number_in_the_name_used_twice_and_by_three_computers(world, model, name, second, third):
@@ -370,6 +461,22 @@ def test_three_computers_rename_to_one_name(world):
     for client in (first, second):
         _settle(world, client)
         assert _by_id(client) == {"A": "X", "B": "X (2)", "C": "X (3)"}
+
+
+def test_twelve_records_with_one_name(world):
+    """More than the nine suffixes that are taken off again: still one name each,
+    and later syncs leave them alone."""
+    clients = [world.client() for _ in range(11)]
+    for number, node in enumerate([world.hub, *clients]):
+        add_project(node.db, node.uid, f"p-{number}", "X")
+    for _ in range(2):
+        for client in clients:
+            world.run(client)
+    names = {row.id: row.name for row in world.hub.rows(Project)}
+    assert sorted(names.values()) == sorted(["X"] + [f"X ({n})" for n in range(2, 13)])
+    for client in clients:
+        _settle(world, client)
+    assert {row.id: row.name for row in world.hub.rows(Project)} == names
 
 
 # --- A sync that broke off, and versions before this --------------------------------------------

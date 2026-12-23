@@ -3088,11 +3088,18 @@ def _user_prefs_blob(db, user_id) -> Optional[str]:
     return db.scalar(select(UiPref.json_blob).where(UiPref.user_id == user_id))
 
 
+def _writes_link(column: str, values: Mapping[str, Any]) -> bool:
+    """Whether a write of `values` replaces the link _row_links calls `column`."""
+    if column.startswith(f"{_M2M_COLUMN}:"):
+        return KEY_PROJECT_IDS in values
+    return ("json_blob" if column == _PREF_COLUMN else column) in values
+
+
 def _post_plan_reference_counts(db, user_id, builder) -> dict:
     """References that will remain, per (table, key), once the plan is applied.
 
     The live count already includes every reference an updated or deleted row
-    holds, so those come off, and every reference an inserted or updated row
+    holds, so those the write replaces or removes come off, and every reference an inserted or updated row
     will hold goes on. This is the same arithmetic the plan's delete check and
     the apply's re-check both need.
     """
@@ -3108,6 +3115,8 @@ def _post_plan_reference_counts(db, user_id, builder) -> dict:
             continue
         if action.op in (OP_UPDATE, OP_DELETE):
             for link in action.links.items():
+                if action.op == OP_UPDATE and not _writes_link(link[0][1], action.values):
+                    continue    # a partial write leaves this link as it is
                 pair = _pair_of(link)
                 counts[pair] = counts.get(pair, 0) - 1
         if action.op in (OP_INSERT, OP_UPDATE):
@@ -3293,9 +3302,10 @@ def free_name(taken: set, base: str) -> str:
 def _plain_name(name: str) -> str:
     """`name` without its " (n)", so a suffix never gets a suffix of its own.
 
-    Only 2 to 99 can be a suffix: the year in "M31 (2025)" is part of the name.
+    Only 2 to 9 can be a suffix: the number in "Refractor (80)" or "M31 (2025)"
+    is part of the name.
     """
-    return re.sub(r"(?<=\S) \(([2-9]|[1-9][0-9])\)$", "", name)
+    return re.sub(r"(?<=\S) \([2-9]\)$", "", name)
 
 
 def _identity_values(model: type, row) -> dict:
@@ -4316,10 +4326,15 @@ def _settle_names(db, builder: _Builder, index: dict, tell_inserts: bool) -> Non
             action.keep_stamp = False
             action.changed = action.changed or action.op == OP_UPDATE or tell_inserts
         if builder.side == "local":
-            # Named by the hub in an earlier sync that did not finish here.
+            # Named by the hub in an earlier sync that did not finish here: the
+            # name was given here since the last sync that did. Otherwise the
+            # "(n)" was typed by hand on the other side.
+            finished = db.scalar(select(SyncState.last_sync_at).where(
+                SyncState.user_id == builder.user_id)) or datetime.min
             for key in sorted(incoming - set(losers)):
                 old, new = now.get(key), final[key]
-                if old and new != old == _plain_name(new) and old in owner:
+                if (old and new != old == _plain_name(new) and old in owner
+                        and (rows[key].sync_changed_at or finished) > finished):
                     builder.renames.append(Renamed(table, key, column, old, new))
 
 
