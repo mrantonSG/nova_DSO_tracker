@@ -60,6 +60,7 @@ from nova.config import CACHE_DIR, UPLOAD_FOLDER, SCAN_FRAME_MAX_FOV_DEG, cache_
 from nova.helpers import (
     _parse_float_from_request,
     convert_to_native_python,
+    custom_filter_key,
     dither_display,
     get_db,
     is_safe_redirect_target,
@@ -1202,20 +1203,21 @@ def prewarm_outlook():
 @login_required
 def add_custom_filter():
     """Add a new custom filter definition for the current user."""
-    import re
     data = request.get_json()
     label = (data.get('label') or '').strip()[:64]
     if not label:
         return jsonify({'error': _('Label required')}), 400
 
-    slug = re.sub(r'[^a-z0-9]+', '_', label.lower()).strip('_')[:40]
-    filter_key = f'custom_{slug}'
+    filter_key = custom_filter_key(label)
 
     db = get_db()
     username = "default" if nova.SINGLE_USER_MODE else current_user.username
     user = db.query(DbUser).filter_by(username=username).one()
 
-    if db.query(UserCustomFilter).filter_by(user_id=user.id, filter_key=filter_key).first():
+    # A filter from before 7.5.1 may hold this label under the key "custom_".
+    old = db.query(UserCustomFilter).filter_by(user_id=user.id, filter_key='custom_').first()
+    if (old and custom_filter_key(old.filter_label) == filter_key) or db.query(
+            UserCustomFilter).filter_by(user_id=user.id, filter_key=filter_key).first():
         return jsonify({'error': _('Filter already exists')}), 409
 
     db.add(UserCustomFilter(user_id=user.id, filter_key=filter_key, filter_label=label))

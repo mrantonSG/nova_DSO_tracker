@@ -84,7 +84,7 @@ def test_plan_keys_and_parsing():
 @pytest.mark.parametrize("label", [
     "X" * 64,                                  # the longest label: slug cut to 40
     "Very Long Narrowband Filter Name With Spaces 12345678901234",
-    "日本語フィルター",                          # no a-z/0-9: slug is empty
+    "日本語フィルター",                          # no a-z/0-9: a digest instead
 ])
 def test_every_key_the_create_route_makes_is_a_valid_plan_key(client, db_session, label):
     resp = client.post("/api/journal/custom-filters", json={"label": label})

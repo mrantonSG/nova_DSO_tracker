@@ -8,6 +8,7 @@ import tempfile
 import shutil
 import traceback
 import time
+import unicodedata
 import yaml
 import requests
 import numpy as np
@@ -1133,10 +1134,22 @@ PLAN_FORM_PREFIX = "plan_target_"
 PLAN_NEW_NAME_PREFIX = "plan_new_name_"
 PLAN_NEW_HOURS_PREFIX = "plan_new_hours_"
 PLAN_MAX_HOURS = 100000
-# Matches every key core.add_custom_filter can create: "custom_" + a slug of
-# [a-z0-9_] cut to 40 chars. The slug is empty when the label has no a-z/0-9
-# at all (e.g. an all-CJK label), so "custom_" alone is a real key.
+# Matches every key custom_filter_key() can create, and "custom_" alone: up to
+# 7.5.0 every label without a-z/0-9 (e.g. an all-CJK one) got that key.
 _CUSTOM_PLAN_KEY = re.compile(r"^custom_[a-z0-9_]{0,40}$")
+
+
+def custom_filter_key(label):
+    """The filter_key of a new custom filter: "custom_" + a slug of its label.
+
+    A label without any a-z/0-9 has no slug and gets a digest of itself, so the
+    same label has the same key on every computer. Stored keys never change.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:40]
+    if not slug:
+        text = unicodedata.normalize("NFKC", label).casefold()
+        slug = "x" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return f"custom_{slug}"
 
 
 def usable_key(filter_key):
