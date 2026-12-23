@@ -14,6 +14,8 @@ bytes really cross a boundary.
 
 import json
 import os
+import tempfile
+from contextlib import contextmanager
 from datetime import date, timedelta
 
 import pytest
@@ -21,6 +23,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import conftest
 import nova
 from nova.config import BACKUP_DIR, CACHE_DIR, UPLOAD_FOLDER
 from nova.helpers import purge_user_app_data
@@ -45,6 +48,128 @@ CHANGES = "/api/sync/v1/changes"
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"project-image-bytes" * 8
 BIG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 10000 + b"tail"   # ~2.5 MB
+
+
+# --- Nothing left behind, and nothing real touched -----------------------------
+
+# Folders that hold a user's data. Never cleaned, whatever else matches.
+REAL_INSTANCES = (os.path.join(os.path.dirname(__file__), "..", "instance"),
+                  os.path.join(os.path.expanduser("~"), "nova", "instance"))
+
+
+def _throwaway(path):
+    """`path` without links - or an error, unless it is the temporary instance
+    folder tests/conftest.py created for this run."""
+    real = os.path.realpath(path)
+    root = os.path.dirname(real)
+    own = (real == os.path.realpath(conftest._TEST_INSTANCE_PATH)
+           and os.path.dirname(root) == os.path.realpath(tempfile.gettempdir())
+           and os.path.basename(root).startswith("nova-tests-")
+           and os.path.basename(real) == "instance")
+    for folder in map(os.path.realpath, REAL_INSTANCES):
+        own = own and os.path.commonpath([real, folder]) not in (real, folder)
+    if not own:
+        raise RuntimeError(f"Refusing to clean {path} ({real}): not this test run's own folder")
+    return real
+
+
+@contextmanager
+def _put_back(path):
+    """Delete what appears in `path` meanwhile. Links are removed, not followed."""
+    def entries():
+        return {os.path.join(folder, name) for folder, dirs, files in os.walk(_throwaway(path))
+                for name in dirs + files}
+    before = entries()
+    yield
+    for entry in sorted(entries() - before, reverse=True):      # contents before their folder
+        os.rmdir(entry) if os.path.isdir(entry) and not os.path.islink(entry) else os.remove(entry)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _leave_nothing_behind():
+    """These tests write to the instance folder the whole test run shares."""
+    with _put_back(INSTANCE_PATH):
+        yield
+
+
+@pytest.fixture
+def dummy(tmp_path):
+    """A stand-in for a user's instance folder."""
+    folder = tmp_path / "nova" / "instance"
+    folder.mkdir(parents=True)
+    (folder / "app.db").write_text("precious")
+    return folder
+
+
+@pytest.fixture
+def own(tmp_path, monkeypatch):
+    """A stand-in for the folder of this test run: the cleanup accepts it."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    folder = tmp_path / "nova-tests-x" / "instance"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(conftest, "_TEST_INSTANCE_PATH", str(folder))
+    assert _throwaway(str(folder)) == os.path.realpath(folder)
+    return folder
+
+
+def _assert_refused(path):
+    with pytest.raises(RuntimeError, match="Refusing to clean"):
+        with _put_back(str(path)):
+            pytest.fail("the cleanup accepted the folder")
+
+
+def test_the_cleanup_refuses_any_other_folder(dummy, tmp_path):
+    link = tmp_path / "link"
+    link.symlink_to(dummy)
+    for path in (dummy, link, os.path.join(INSTANCE_PATH, "uploads"),
+                 os.path.join(INSTANCE_PATH, ".."), os.path.join(INSTANCE_PATH, "..", "..")):
+        _assert_refused(path)
+    assert (dummy / "app.db").read_text() == "precious"
+
+
+def test_the_cleanup_refuses_the_folder_of_another_test_run(own, tmp_path):
+    other = tmp_path / "nova-tests-y" / "instance"
+    other.mkdir(parents=True)
+    _assert_refused(other)
+
+
+def test_the_cleanup_refuses_its_own_folder_when_that_is_a_link(dummy, own):
+    own.rmdir()
+    own.symlink_to(dummy)
+    _assert_refused(own)
+    assert (dummy / "app.db").read_text() == "precious"
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_the_cleanup_never_accepts_a_real_instance(own, tmp_path, monkeypatch, which):
+    """Everything else about the folder is right: only the list refuses it."""
+    link = tmp_path / "link"
+    link.symlink_to(own)
+    for listed in (own, link, own.parent, own / "inside"):
+        real = [str(tmp_path / "a"), str(tmp_path / "b")]
+        real[which] = str(listed)
+        monkeypatch.setitem(globals(), "REAL_INSTANCES", tuple(real))
+        _assert_refused(own)
+
+
+def test_the_cleanup_checks_again_before_it_deletes(dummy, own):
+    """The folder is swapped for a link while the tests run."""
+    with pytest.raises(RuntimeError, match="Refusing to clean"):
+        with _put_back(str(own)):
+            own.rmdir()
+            own.symlink_to(dummy)
+    assert (dummy / "app.db").read_text() == "precious"
+
+
+def test_the_cleanup_removes_only_what_is_new_and_follows_no_link(dummy, own):
+    (own / "old").write_text("stays")
+    with _put_back(str(own)):
+        (own / "a" / "b").mkdir(parents=True)
+        (own / "a" / "b" / "c").write_text("new")
+        (own / "a" / "link").symlink_to(dummy)
+        (own / "file").symlink_to(dummy / "app.db")
+    assert [p.name for p in own.iterdir()] == ["old"]
+    assert (dummy / "app.db").read_text() == "precious"
 
 
 # --- The sender: another installation in this process --------------------------
