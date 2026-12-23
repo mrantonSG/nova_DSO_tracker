@@ -229,8 +229,13 @@ def held_file_message(entry: dict) -> str:
 def conflict_message(entry: dict) -> str:
     """One "changed on both sides" line: the record and whose copy stays."""
     name = (entry or {}).get("name") or "?"
+    plan = (entry or {}).get("plan_added")       # only the other copy had one: both are used
     if (entry or {}).get("kept") == "local":
+        if plan:
+            return _("%(name)s — this computer's version kept, with the hours plan from the server") % {"name": name}
         return _("%(name)s — this computer's version kept") % {"name": name}
+    if plan:
+        return _("%(name)s — server version kept, with the hours plan from this computer") % {"name": name}
     return _("%(name)s — server version kept") % {"name": name}
 
 

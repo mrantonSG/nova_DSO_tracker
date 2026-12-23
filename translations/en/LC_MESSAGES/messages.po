@@ -731,6 +731,16 @@ msgstr ""
 msgid "%(name)s — server version kept"
 msgstr ""
 
+#: nova/blueprints/sync_tokens.py:223
+#, python-format
+msgid "%(name)s — this computer's version kept, with the hours plan from the server"
+msgstr ""
+
+#: nova/blueprints/sync_tokens.py:223
+#, python-format
+msgid "%(name)s — server version kept, with the hours plan from this computer"
+msgstr ""
+
 #: nova/blueprints/sync_tokens.py:248
 #, python-format
 msgid "%(num)d record will be held: its file is missing on the server."

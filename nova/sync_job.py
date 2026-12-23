@@ -841,7 +841,12 @@ def _both_sides_changed(push_payload: dict, pull_payload: dict, offset: float,
             except (TypeError, ValueError):
                 continue
             kept = "local" if (local_at and hub_at and local_at > hub_at) else "server"
-            out.append({"table": table, "name": _display_name(model, mine), "kept": kept})
+            entry = {"table": table, "name": _display_name(model, mine), "kept": kept}
+            stays, goes = (mine, other) if kept == "local" else (other, mine)
+            if any(column in stays and stays[column] is None and goes.get(column) not in (None, "{}")
+                   for column in NULL_MEANS_ABSENT.get(model, ())):
+                entry["plan_added"] = True      # the one value the other copy still gives
+            out.append(entry)
     return out
 
 

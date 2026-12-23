@@ -3612,8 +3612,8 @@ class _Builder:
         # owed re-delivery on a hub (the placement is the hub's owed note's).
         # A heal is found from its placements. See _count_file_only.
         self.file_only: set = set()
-        # (table, key) of records this plan only gives another name: their
-        # content, and so their files, stay this side's.
+        # (table, key) of records this plan gives no more than another name or a
+        # missing value: their content, and so their files, stay this side's.
         self.name_only: set = set()
         self.actions: list[Action] = []
         self.by_key: dict[tuple[str, str], Action] = {}
@@ -4204,6 +4204,9 @@ def _plan_record_update(db, builder: _Builder, model: type, record: dict,
     )
     fills, keeps = _absent_values(model, record, existing)
     if not take:
+        # Whatever else this plan writes into the row (a value it never had, the
+        # new name of its rig), the content stays, and so do the files.
+        builder.name_only.add((table, key))
         if fills:
             # The row stays, and gets the value it never had. Under the hub's
             # "changed" rev, so every client is told, the sender included (it
