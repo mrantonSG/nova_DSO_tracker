@@ -3712,6 +3712,10 @@ def _plan_links_to(db, builder: _Builder, owner_model: type, old_uid, old_name,
             key = row_key(dep_model, row)
             action = builder.by_key.get((dep_table, key))
             changes = {dep_uid_col: new_uid, dep_name_col: new_name}
+            if action is not None and old_uid == new_uid:
+                goes_to = action.values.get(dep_uid_col, old_uid)
+                if goes_to != old_uid and (goes_to or action.values.get(dep_name_col) != old_name):
+                    continue    # only a rename, and this payload moves the row elsewhere
             if action is not None:
                 action.values.update(changes)
                 action.changed = True
