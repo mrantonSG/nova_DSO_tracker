@@ -24,7 +24,7 @@ from functools import wraps
 from typing import Optional
 
 from flask import Blueprint, Response, current_app, g, jsonify, request, send_file
-from sqlalchemy import select
+from sqlalchemy import Integer, literal_column, select
 
 from nova.config import APP_VERSION
 from nova.helpers import get_db, shared_log_paths
@@ -281,7 +281,7 @@ def snapshot() -> Response:
         # purely to learn it is empty — one wasted request per table on the hub.
         page = _page_rows(db, model, user.id, after_id, limit + 1)
         done = len(page) <= limit
-        rows = page[:limit]
+        rows = [row for row, _rowid in page[:limit]]
         shared = shared_log_paths(db)
         records = gate_records(table, [record_to_payload(model, row, user=user,
                                                          shared_paths=shared)
@@ -296,21 +296,24 @@ def snapshot() -> Response:
         "records": records,
         "files": manifest,
         "skipped_files": skipped,
-        "next_after_id": (rows[-1].id if rows else after_id),
+        "next_after_id": (page[len(rows) - 1][1] if rows else after_id),
         "done": done,
         "tables": [m.__tablename__ for m in PLAN_ORDER],
     })
 
 
 def _page_rows(db, model, user_id: int, after_id: int, limit: int) -> list:
-    """A keyset page of one table, ordered by primary key.
+    """A keyset page of one table as (row, rowid), ordered by SQLite's rowid.
 
     Keyset rather than offset paging: a row inserted while a client walks the
-    snapshot must not shift the page boundaries.
+    snapshot must not shift the page boundaries. The rowid is the primary key
+    of every table but projects, whose id is text while the cursor is a number
+    (every client sends int(after_id)).
     """
-    return list(db.scalars(
-        select(model).where(model.user_id == user_id, model.id > after_id)
-        .order_by(model.id).limit(limit)))
+    rowid = literal_column(f"{model.__tablename__}.rowid", Integer)
+    return list(db.execute(
+        select(model, rowid).where(model.user_id == user_id, rowid > after_id)
+        .order_by(rowid).limit(limit)))
 
 
 def _file_response(path: str) -> Response:

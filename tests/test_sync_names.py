@@ -12,7 +12,6 @@ import nova.sync_engine as sync_engine
 import nova.sync_job as sync_job
 from nova.blueprints.sync_tokens import renamed_message
 from nova.models import AstroObject, JournalSession, Location, Project, Rig, session_projects
-from nova.sync_client import SyncClient
 from nova.sync_engine import SyncRefused, export_snapshot, natural_key
 from nova.sync_job import load_job
 from tests.test_exposure_plan_reconcile import (  # noqa: F401  (world: fixture)
@@ -22,7 +21,7 @@ from tests.test_sync_edit_during_sync import STAGES, _sync_with
 from tests.test_sync_engine import (
     add_location, add_object, add_project, add_rig, add_session,
 )
-from tests.test_sync_local_e2e import PNG, _TestSyncClient, _write_upload
+from tests.test_sync_local_e2e import PNG, _write_upload
 
 NAME = {Project: "name", Rig: "rig_name", Location: "name"}
 ADD = {Project: lambda node, name: add_project(node.db, node.uid, f"{node.user.username}-{name}", name),
@@ -560,8 +559,6 @@ def test_silently_different_names_get_no_worse(world):
 
 def test_download_repairs_silently_different_names(world):
     client = _silently_different(world)
-    # Pages of the real size: more than one page of projects is not supported.
-    world.mp.setattr(_TestSyncClient, "snapshot", SyncClient.snapshot)
     world.run(client, "download")
     _settle(world, client)
     assert (_by_id(client)["N"], _by_id(client)["O"]) == ("X", "X (2)")
