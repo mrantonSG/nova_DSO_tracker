@@ -281,6 +281,11 @@
 
     // ------------------------------------------------------------------ the text of box and card
 
+    // The times below the slider: the Sun on the horizon with an arrow, and a moon
+    const HORIZON = 'M2 21h20M6 21a6 6 0 0 1 12 0M12 2v8';
+    const MOON = 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z';
+    const TICK_ICONS = { sunset: HORIZON + 'M16 6l-4 4-4-4', sunrise: HORIZON + 'M8 6l4-4 4 4', dusk: MOON, dawn: MOON };
+
     const STATUS_KEYS = { 'In Planning': 'sky_in_planning', 'In Progress': 'sky_in_progress',
                           'Completed': 'sky_completed', 'On Hold': 'sky_on_hold', 'Abandoned': 'sky_abandoned' };
 
@@ -542,32 +547,40 @@
             slider.style.setProperty('--sky-track', dark
                 ? `linear-gradient(90deg, var(--sky-twilight), var(--sky-night) ${percent(n.dusk)}, var(--sky-night) ${percent(n.dawn)}, var(--sky-twilight))`
                 : 'var(--sky-twilight)');
-            const ticks = $('ticks'), add = (label, at, side) => {
+            // An icon and the time; the words are the tooltip and the name for screen readers.
+            const ticks = $('ticks'), add = (event, ms, at, side) => {
                 const s = document.createElement('span');
-                s.textContent = label; s.style.left = at; s.className = side;
+                s.style.left = at; s.className = side;
+                s.innerHTML = (event ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TICK_ICONS[event]}"/></svg>` : '') + clock(ms);
+                if (event) {
+                    s.title = t('sky_' + event) + ' ' + clock(ms);
+                    s.setAttribute('role', 'img');
+                    s.setAttribute('aria-label', s.title);
+                }
                 ticks.appendChild(s);
             };
             ticks.textContent = '';
-            add(n.sunset === null ? clock(n.start) : t('sky_sunset') + ' ' + clock(n.sunset), '0%', 'is-start');
+            n.sunset === null ? add(null, n.start, '0%', 'is-start') : add('sunset', n.sunset, '0%', 'is-start');
             if (dark) {
-                add(t('sky_dusk') + ' ' + clock(n.dusk), percent(n.dusk), 'is-start is-twilight');
-                add(t('sky_dawn') + ' ' + clock(n.dawn), percent(n.dawn), 'is-end is-twilight');
+                add('dusk', n.dusk, percent(n.dusk), 'is-start is-twilight');
+                add('dawn', n.dawn, percent(n.dawn), 'is-end is-twilight');
             }
-            add(n.sunrise === null ? clock(n.end) : t('sky_sunrise') + ' ' + clock(n.sunrise), '100%', 'is-end');
+            n.sunrise === null ? add(null, n.end, '100%', 'is-end') : add('sunrise', n.sunrise, '100%', 'is-end');
             fitTicks();
         }
 
         /**
-         * Dusk and dawn go on a line of their own where the labels would run into each
-         * other, and to the outer side of their marks in a short night.
+         * Dusk and dawn go to the outer side of their marks in a short night, and are
+         * hidden where the labels would still run into each other.
          */
         function fitTicks() {
             const box = $('ticks').parentNode.classList;
             box.remove('is-crowded', 'is-outward');
-            const at = [...$('ticks').children].map(s => s.getBoundingClientRect()).filter(b => b.width);
-            const meet = i => at[i].left < at[i - 1].right + 8;
-            box.toggle('is-crowded', at.some((b, i) => i && meet(i)));
-            box.toggle('is-outward', at.length === 4 && meet(2));
+            const measure = () => [...$('ticks').children].map(s => s.getBoundingClientRect()).filter(b => b.width);
+            const meet = (at, i) => at[i].left < at[i - 1].right + 8;
+            const inward = measure();
+            box.toggle('is-outward', inward.length === 4 && meet(inward, 2));
+            box.toggle('is-crowded', measure().some((b, i, at) => i && meet(at, i)));
         }
 
         /** The current time when the sky can show it live (startTime's rule), otherwise null. */

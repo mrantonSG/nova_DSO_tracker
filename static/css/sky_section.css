@@ -240,10 +240,19 @@
 }
 #sky-tab-content .sky-time input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--primary-light); }
 #sky-tab-content .sky-time input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--primary-light); }
-.sky-ticks span { position: absolute; bottom: 0; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.sky-ticks span {
+    position: absolute;
+    bottom: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+.sky-ticks svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sky-ticks .is-end { transform: translateX(-100%); }
-.sky-time.is-crowded { padding-bottom: 34px; }
-.sky-time.is-crowded .sky-ticks span:not(.is-twilight) { bottom: 16px; }
+.sky-time.is-crowded .is-twilight { display: none; }
 .sky-time.is-outward .is-twilight.is-start { transform: translateX(-100%); }
 .sky-time.is-outward .is-twilight.is-end { transform: none; }
 
