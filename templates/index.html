@@ -74,7 +74,8 @@
   {{ flash_messages() }}
 
 
-<div class="tab-container">
+<div class="tab-container dashboard-tab-bar">
+  <div class="tab-bar-tabs">
     <button class="tab-button active" data-tab="position">{{ _('Position') }}</button>
     <button class="tab-button" data-tab="properties">{{ _('Properties') }}</button>
     <button class="tab-button" data-tab="outlook">{{ _('Outlook') }}</button>
@@ -84,7 +85,9 @@
     <button class="tab-button" data-tab="gallery">{{ _('Gallery') }}</button>
 
     <span class="help-badge" data-help-topic="search_syntax" title="{{ _('Search Syntax Guide') }}" style="margin-left: 10px;">?</span>
+  </div>
 
+  <div class="tab-bar-controls">
     <div id="saved-views-container">
         <select id="saved-views-dropdown" class="styled-select">
             <option value="">-- {{ _('Saved Views') }} --</option>
@@ -114,11 +117,11 @@
 
         {% if ai_enabled %}
         <div style="display: flex; align-items: center; gap: 5px; margin-left: 10px;">
-            <button id="ask-nova-btn" class="btn-nova-ai" type="button" title="{{ _('Ask Nova to rank and recommend best objects') }}">
+            <button id="ask-nova-btn" class="btn-nova-ai" type="button" title="{{ _('Ask Nova') }}" aria-label="{{ _('Ask Nova') }}">
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0">
                     <path d="M8 1L9.5 6H14.5L10.5 9L12 14L8 11L4 14L5.5 9L1.5 6H6.5L8 1Z" fill="currentColor"/>
                 </svg>
-                {{ _('Ask Nova') }}
+                Nova
             </button>
             <span class="help-badge" data-help-topic="nova_ai" title="{{ _('About Nova AI') }}" style="margin-left: 5px; cursor: pointer;">?</span>
             <a id="nova-reask-link" href="#" style="display: none;">↺ Re-ask</a>
@@ -127,10 +130,12 @@
 
         <div id="ask-nova-error" style="display: none; color: var(--danger-color); font-size: 12px; margin-left: 10px;"></div>
     </div>
-    <div id="remove-filters-container" style="display: none; margin-left: auto;"> <button type="button" id="remove-filters-btn">
-       {{ _('Remove Filter') }}
+    <div id="remove-filters-container" style="display: none; margin-left: auto;"> <button type="button" id="remove-filters-btn" title="{{ _('Remove Filter') }}" aria-label="{{ _('Remove Filter') }}">
+       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 3H3a1 1 0 0 0-.74 1.67L9.5 12.7a2 2 0 0 1 .5 1.3v6a1 1 0 0 0 .55.9l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34l.43-.47M16.5 3.5l5 5M21.5 3.5l-5 5"/></svg>
+       <span>{{ _('Remove Filter') }}</span>
      </button>
     </div>
+  </div>
 </div>
 <div id="list-section">
     <div class="table-wrapper" id="dso-table-wrapper">

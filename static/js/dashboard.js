@@ -465,7 +465,8 @@
 
         /**
          * Update Ask Nova button state based on cache availability
-         * Single source of truth for button label and re-ask link visibility
+         * Single source of truth for button label and re-ask link visibility.
+         * The button always reads "Nova"; what a click does is its title and aria-label.
          */
         function updateNovaButtonState() {
             const btn = document.getElementById('ask-nova-btn');
@@ -473,19 +474,13 @@
             if (!btn || !reask) return;
 
             const cached = sessionStorage.getItem(getNovaCacheKey());
-            if (cached) {
-                btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0">
+            btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0">
                     <path d="M8 1L9.5 6H14.5L10.5 9L12 14L8 11L4 14L5.5 9L1.5 6H6.5L8 1Z" fill="currentColor"/>
-                </svg> Restore Nova`;
-                btn.classList.add('active');
-                reask.style.display = 'inline';
-            } else {
-                btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0">
-                    <path d="M8 1L9.5 6H14.5L10.5 9L12 14L8 11L4 14L5.5 9L1.5 6H6.5L8 1Z" fill="currentColor"/>
-                </svg> Ask Nova`;
-                btn.classList.remove('active');
-                reask.style.display = 'none';
-            }
+                </svg> Nova`;
+            btn.title = cached ? 'Restore Nova' : window.t('ask_nova');
+            btn.setAttribute('aria-label', btn.title);
+            btn.classList.toggle('active', !!cached);
+            reask.style.display = cached ? 'inline' : 'none';
         }
 
         /**
@@ -3553,6 +3548,19 @@
           // --- END OF ADD ---
     
           updateTabDisplay();
+
+          // The tab bar grows when its controls wrap to a second line: the Sky panel and
+          // the notifications (fixed, base.css --toast-top) move down with it.
+          const tabBar = document.querySelector('.dashboard-tab-bar');
+          if (tabBar) {
+              const [tabs, controls] = tabBar.children;
+              new ResizeObserver(() => {
+                  if (skyView) skyView.fit();
+                  const wrapped = controls.offsetTop >= tabs.offsetTop + tabs.offsetHeight / 2;
+                  const top = wrapped ? Math.round(tabBar.getBoundingClientRect().bottom + window.scrollY) + 8 + 'px' : '';
+                  document.documentElement.style.setProperty('--toast-top', top);
+              }).observe(tabBar);
+          }
 
           document.querySelectorAll('.tab-button').forEach(button => {
             button.addEventListener('click', () => { activeTab = button.dataset.tab; localStorage.setItem('nova_last_tab', activeTab); updateTabDisplay(); });

@@ -278,6 +278,20 @@ def test_where_an_object_is(js):
     assert out["subtitle"] == "Dumbbell Nebula · PN · Vulpecula"
 
 
+def test_size_and_magnitude_have_one_decimal(js):
+    """Imported values are float32 printed in full; the Properties tab shows one decimal too."""
+    rows = [{**ROW, "Size": size, "Magnitude": mag} for size, mag in (
+        ("1.2000000476837158", "12.920000076293945"), (1.2000000476837158, 12.920000076293945),
+        ("8", "7"), ("8", None), (None, "7.4"), ("Not Found", ""))]
+    out = js("""return x.map(row => {
+        const o = Object.assign(S.objectFromRow(row), { alt: 50, az: 90, usable: { state: 'never' } });
+        return S.describe(o, { t: k => k, time: '', limit: S.buildLimit({ altitude_threshold: 20 }), conNames: {},
+                               clock: String }).rows.filter(r => /size|magnitude/.test(r[0])); });""", rows)
+    both = [["sky_size", "1.2′"], ["sky_magnitude", "12.9"]]
+    assert out == [both, both, [["sky_size", "8.0′"], ["sky_magnitude", "7.0"]],
+                   [["sky_size", "8.0′"]], [["sky_magnitude", "7.4"]], []]
+
+
 def test_star_data_is_ready_and_may_be_missing(js):
     out = js("""const d = S.prepareData(stars), part = Object.assign({}, stars);
         delete part.mw;

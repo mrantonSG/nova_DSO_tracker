@@ -6,7 +6,7 @@
  * update() with the location inputs (/api/desktop_inputs) and the rows the other tabs
  * show, after every load, filter change and 60 s tick. Nothing here writes anything.
  *
- *   NovaSky.create(root, options) -> { show(), hide(), update(context), view, stats }
+ *   NovaSky.create(root, options) -> { show(), hide(), fit(), update(context), view, stats }
  *
  * All positions come from the shared engine files nova_astro.js and nova_planets.js.
  * Stars and objects use frameFor()'s matrix and aberration vector per direction, so
@@ -317,8 +317,8 @@
             : t(o.sessions === 1 ? 'sky_hours_one' : 'sky_hours_many', { h: hoursText(o.minutes), n: o.sessions })]);
         const project = o.statuses.map(s => STATUS_KEYS[s] ? t(STATUS_KEYS[s]) : s).concat(o.pinned ? [t('sky_pinned')] : []);
         if (project.length) rows.push([t('sky_project'), project.join(' · ')]);
-        if (o.size !== null) rows.push([t('sky_size'), o.size + '′']);
-        if (o.mag !== null) rows.push([t('sky_magnitude'), String(o.mag)]);
+        if (o.size !== null) rows.push([t('sky_size'), o.size.toFixed(1) + '′']);
+        if (o.mag !== null) rows.push([t('sky_magnitude'), o.mag.toFixed(1)]);
         return {
             title: o.id,
             subtitle: [o.name, o.type, constellationName(o.con, ctx.conNames)].filter(Boolean).join(' · '),
@@ -1167,6 +1167,7 @@
         return {
             show() { active = true; loadData(); fit(); draw(); },
             hide() { active = false; cancelAnimationFrame(anim); tip.hidden = true; hovered = null; },
+            fit: fit,
             update: update,
             view: view,
             stats: stats,

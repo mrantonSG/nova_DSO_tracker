@@ -339,6 +339,20 @@
     @media (max-width: 1439px) {
         #saved-views-container #saved-views-dropdown { width: 120px; min-width: 120px; }
     }
+    /* The compact tab bar, see .dashboard-tab-bar below */
+    @media (max-width: 1599px) {
+        #dso-show-filter { width: 140px; text-overflow: ellipsis; }
+        /* "Show:" for screen readers only (as .sr-only) */
+        #saved-views-container label[for="dso-show-filter"] {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+        }
+    }
     /* --- END: Unified Dropdown Styling --- */
 
 
@@ -449,6 +463,62 @@
     }
     :root[data-theme="dark"] #remove-filters-btn:hover {
       background: rgba(255,255,255,0.05);
+    }
+    #remove-filters-btn svg { display: none; }
+
+    /* Below 1600px "Remove Filter" is an icon; its title and aria-label keep the name */
+    @media (max-width: 1599px) {
+      #remove-filters-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+      }
+      #remove-filters-btn svg { display: block; }
+      #remove-filters-btn span { display: none; }
+    }
+
+    /* --- Tab bar: tabs left, controls after them. Where both do not fit, the controls
+       wrap to a second line as one group and the bar grows. --- */
+    .tab-container.dashboard-tab-bar {
+      container-type: inline-size;
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 45px;
+      box-sizing: border-box;
+    }
+    .tab-bar-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+    }
+    @media (max-width: 1365px) {
+      .dashboard-tab-bar .tab-button { padding-left: 9px; padding-right: 9px; }
+    }
+    .tab-bar-controls {
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+    /* On a line of their own the controls are as wide as the bar (100cqw): only then
+       does this take the free space and push them to the right. */
+    .tab-bar-controls::before {
+      content: '';
+      flex: 0 1 auto;
+      width: clamp(0px, (100% - 100cqw + 50px) * 1000, 100%);
+    }
+    .tab-bar-controls #remove-filters-container { padding-left: 5px; }
+    /* Narrower than the controls themselves: they wrap among each other too */
+    @container (max-width: 760px) {
+      .tab-bar-controls { flex-wrap: wrap; justify-content: flex-end; }
+      .tab-bar-controls::before { content: none; }
+      .tab-bar-controls #saved-views-container { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+      .tab-bar-controls #remove-filters-container { margin-left: 0 !important; }
     }
 
     th[data-column-key="Type"], td[data-column-key="Type"],
