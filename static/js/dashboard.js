@@ -106,7 +106,7 @@
         // ========================================================================
         const IS_GUEST_USER = window.NOVA_INDEX.isGuest;
         const HIDE_INVISIBLE_PREF = window.NOVA_INDEX.hideInvisible;
-        let activeTab = localStorage.getItem('nova_last_tab') || 'position';
+        let activeTab = window.NovaTabs.start; // base.html: #sky / #dashboard, else the last tab
         let outlookDataLoaded = false;
         let outlookPollTimer = null; // Single pending Outlook poll
         let activeFetchController = null; // Controls network cancellation
@@ -863,6 +863,35 @@
         // ========================================================================
         // Tab Display Logic
         // ========================================================================
+        /** Go to a tab without reloading the page, and remember it. */
+        function switchTab(tab) {
+            activeTab = tab;
+            window.NovaTabs.remember(tab);
+            updateTabDisplay();
+        }
+
+        /** The header's Sky and Dashboard icons: on this page they switch tabs. */
+        function wireNavIcons() {
+            const onPlainClick = (id, action) => document.getElementById(id).addEventListener('click', e => {
+                // Not for a new tab or window: there the link's own hash does it
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                action();
+            });
+            onPlainClick('nav-sky-link', () => { if (activeTab !== 'sky') switchTab('sky'); });
+            onPlainClick('nav-dashboard-link', () => {
+                if (activeTab === 'sky') switchTab(window.NovaTabs.mainTab());
+                else window.location.href = window.location.pathname; // reloads, as it always has
+            });
+            // A hash typed into the address, or a click before this ran
+            const followHash = () => {
+                const tab = window.NovaTabs.fromHash();
+                if (tab) switchTab(tab);
+            };
+            window.addEventListener('hashchange', followHash);
+            followHash();
+        }
+
         function updateTabDisplay() {
             const dsoTableWrapper = document.getElementById('dso-table-wrapper');
             const dsoLoadingDiv = document.getElementById('table-loading');
@@ -876,6 +905,7 @@
             document.querySelectorAll('.tab-button').forEach(button => {
                 button.classList.toggle('active', button.dataset.tab === activeTab);
             });
+            window.NovaTabs.markIcons(activeTab);
     
             if (dsoTableWrapper) dsoTableWrapper.style.display = 'none';
             if (dsoLoadingDiv) dsoLoadingDiv.style.display = 'none';
@@ -3562,8 +3592,10 @@
               }).observe(tabBar);
           }
 
+          wireNavIcons();
+
           document.querySelectorAll('.tab-button').forEach(button => {
-            button.addEventListener('click', () => { activeTab = button.dataset.tab; localStorage.setItem('nova_last_tab', activeTab); updateTabDisplay(); });
+            button.addEventListener('click', () => switchTab(button.dataset.tab));
           });
           document.querySelectorAll("#data-table > thead > tr:not(.filter-row) > th[data-column-key]").forEach(header => {
             const columnKey = header.dataset.columnKey;
