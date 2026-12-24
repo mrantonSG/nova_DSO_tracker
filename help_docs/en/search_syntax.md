@@ -49,5 +49,6 @@ The **Inspiration** tab offers a graphical way to browse potential targets. Inst
 * **Properties:** Static data like Magnitude, Size, and Constellation.
 * **Outlook:** A long-term forecast showing the best nights to image your pinned objects and your active projects (In Planning or In Progress).
 * **Heatmap:** A visual yearly calendar showing when objects are visible.
+* **Sky:** Your night sky as a planetarium, with your horizon mask and all your objects. Filled markers are already imaged, a double ring means pinned or in a project (In Planning or In Progress), a thin outline is not imaged yet. Drag to look around, scroll to zoom, and move the slider to change the time. Click an object to open its chart or framing.
 * **Inspiration:** A visual gallery of currently visible targets with images and summaries.
 * **Journal:** A quick-access list of all your recorded sessions.

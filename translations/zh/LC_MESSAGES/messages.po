@@ -8715,6 +8715,178 @@ msgstr "+ 添加滤镜"
 msgid "This filter is already in the plan."
 msgstr "该滤镜已在计划中。"
 
+#: templates/index.html
+msgid "Already imaged"
+msgstr "已拍摄"
+
+#: templates/index.html templates/_sky_section.html
+msgid "Not imaged yet"
+msgstr "尚未拍摄"
+
+#: templates/_sky_section.html
+msgid "Imaged"
+msgstr "已拍摄"
+
+#: templates/_sky_section.html
+msgid "Not yet"
+msgstr "尚未"
+
+#: templates/_sky_section.html
+msgid "Pinned or in a project"
+msgstr "已置顶或在项目中"
+
+#: templates/_sky_section.html
+msgid "Night sky over your horizon. Drag or use the arrow keys to look around, plus and minus to zoom."
+msgstr "您地平线上方的夜空。拖动或使用方向键环顾四周，按加号和减号缩放。"
+
+#: templates/_sky_section.html
+msgid "Look towards"
+msgstr "朝向"
+
+#: templates/_sky_section.html
+msgid "S"
+msgstr "南"
+
+#: templates/_sky_section.html
+msgid "NE"
+msgstr "东北"
+
+#: templates/_sky_section.html
+msgid "SE"
+msgstr "东南"
+
+#: templates/_sky_section.html
+msgid "SW"
+msgstr "西南"
+
+#: templates/_sky_section.html
+msgid "NW"
+msgstr "西北"
+
+#: templates/_sky_section.html
+msgid "Whole sky"
+msgstr "整个天空"
+
+#: templates/_sky_section.html
+msgid "Zoom in"
+msgstr "放大"
+
+#: templates/_sky_section.html
+msgid "Zoom out"
+msgstr "缩小"
+
+#: templates/_sky_section.html
+msgid "Open chart"
+msgstr "打开图表"
+
+#: templates/_sky_section.html
+msgid "Open Solar System"
+msgstr "打开太阳系"
+
+#: templates/_sky_section.html
+msgid "Time of night"
+msgstr "夜间时刻"
+
+#: templates/_sky_section.html
+msgid "The sky did not load. Reload the page to try again."
+msgstr "天空未能加载。请重新加载页面再试。"
+
+#: templates/_sky_section.html
+msgid "The star data did not load. Reload the page to try again."
+msgstr "恒星数据未能加载。请重新加载页面再试。"
+
+#: templates/_sky_section.html
+msgid "Add a location first."
+msgstr "请先添加一个地点。"
+
+#: templates/_sky_section.html
+msgid "Planet"
+msgstr "行星"
+
+#: templates/_sky_section.html
+msgid "south at the bottom"
+msgstr "南方在下"
+
+#: templates/_sky_section.html
+msgid "north at the bottom"
+msgstr "北方在下"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Zenith · field {fov}°"
+msgstr "天顶 · 视野 {fov}°"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Looking {direction} · altitude {alt}° · field {fov}°"
+msgstr "朝向{direction} · 高度 {alt}° · 视野 {fov}°"
+
+#: templates/_sky_section.html
+msgid "Astr. dusk"
+msgstr "天文昏影"
+
+#: templates/_sky_section.html
+msgid "Astr. dawn"
+msgstr "天文晨光"
+
+#: templates/_sky_section.html
+msgid "Horizon mask"
+msgstr "地平线遮罩"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Minimum altitude {n}°"
+msgstr "最低高度 {n}°"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "At {time}"
+msgstr "{time} 时"
+
+#: templates/_sky_section.html
+msgid "Below the horizon"
+msgstr "在地平线以下"
+
+#: templates/_sky_section.html
+msgid "Behind the horizon mask"
+msgstr "被地平线遮罩遮挡"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Below the {n}° minimum"
+msgstr "低于最低高度 {n}°"
+
+#: templates/_sky_section.html
+msgid "Usable tonight"
+msgstr "今晚可用"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{minutes} min, {from}–{to}"
+msgstr "{minutes} 分钟，{from}–{to}"
+
+#: templates/_sky_section.html
+msgid "Never above your limit"
+msgstr "始终低于您的限制"
+
+#: templates/_sky_section.html
+msgid "No astronomical darkness"
+msgstr "无天文黑夜"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in 1 session"
+msgstr "{h} 小时，1 次会话"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in {n} sessions"
+msgstr "{h} 小时，{n} 次会话"
+
+#: templates/base.html
+msgid "Star map: d3-celestial by Olaf Frohn, XHIP, IAU and Sky & Telescope. Milky Way: NASA/Goddard Scientific Visualization Studio, ESA/Gaia/DPAC."
+msgstr "星图：d3-celestial（Olaf Frohn）、XHIP、IAU 和 Sky & Telescope。银河：NASA/Goddard Scientific Visualization Studio、ESA/Gaia/DPAC。"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "刷新建议"
 

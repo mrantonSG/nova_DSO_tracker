@@ -50,5 +50,6 @@ Der **Inspiration**-Tab bietet eine grafische Möglichkeit, potenzielle Ziele zu
 * **Eigenschaften:** Statische Daten wie Magnitude, Größe und Sternbild.
 * **Ausblick:** Eine langfristige Prognose, die die besten Nächte zum Fotografieren Ihrer angepinnten Objekte und Ihrer aktiven Projekte (In Planung oder In Arbeit) zeigt.
 * **Heatmap:** Ein visueller Jahreskalender, der zeigt, wann Objekte sichtbar sind.
+* **Himmel:** Ihr Nachthimmel als Planetarium, mit Ihrer Horizontmaske und allen Ihren Objekten. Gefüllte Markierungen sind bereits aufgenommen, ein Doppelring steht für angepinnt oder in einem Projekt (In Planung oder In Arbeit), ein dünner Umriss für noch nicht aufgenommen. Ziehen Sie, um sich umzusehen, zoomen Sie mit dem Mausrad und ändern Sie die Uhrzeit mit dem Schieberegler. Klicken Sie auf ein Objekt, um sein Diagramm oder den Bildausschnitt zu öffnen.
 * **Inspiration:** Eine visuelle Galerie aktuell sichtbarer Ziele mit Bildern und Zusammenfassungen.
 * **Journal:** Eine Schnellzugriffsliste aller Ihrer aufgezeichneten Sitzungen.

@@ -8737,6 +8737,178 @@ msgstr "+ フィルターを追加"
 msgid "This filter is already in the plan."
 msgstr "このフィルターはすでにプランにあります。"
 
+#: templates/index.html
+msgid "Already imaged"
+msgstr "撮影済み"
+
+#: templates/index.html templates/_sky_section.html
+msgid "Not imaged yet"
+msgstr "未撮影"
+
+#: templates/_sky_section.html
+msgid "Imaged"
+msgstr "撮影"
+
+#: templates/_sky_section.html
+msgid "Not yet"
+msgstr "まだ"
+
+#: templates/_sky_section.html
+msgid "Pinned or in a project"
+msgstr "ピン留めまたはプロジェクト中"
+
+#: templates/_sky_section.html
+msgid "Night sky over your horizon. Drag or use the arrow keys to look around, plus and minus to zoom."
+msgstr "地平線上の夜空。ドラッグまたは矢印キーで見回し、プラスとマイナスでズームします。"
+
+#: templates/_sky_section.html
+msgid "Look towards"
+msgstr "見る方向"
+
+#: templates/_sky_section.html
+msgid "S"
+msgstr "南"
+
+#: templates/_sky_section.html
+msgid "NE"
+msgstr "北東"
+
+#: templates/_sky_section.html
+msgid "SE"
+msgstr "南東"
+
+#: templates/_sky_section.html
+msgid "SW"
+msgstr "南西"
+
+#: templates/_sky_section.html
+msgid "NW"
+msgstr "北西"
+
+#: templates/_sky_section.html
+msgid "Whole sky"
+msgstr "全天"
+
+#: templates/_sky_section.html
+msgid "Zoom in"
+msgstr "拡大"
+
+#: templates/_sky_section.html
+msgid "Zoom out"
+msgstr "縮小"
+
+#: templates/_sky_section.html
+msgid "Open chart"
+msgstr "チャートを開く"
+
+#: templates/_sky_section.html
+msgid "Open Solar System"
+msgstr "太陽系を開く"
+
+#: templates/_sky_section.html
+msgid "Time of night"
+msgstr "夜の時刻"
+
+#: templates/_sky_section.html
+msgid "The sky did not load. Reload the page to try again."
+msgstr "スカイを読み込めませんでした。ページを再読み込みしてください。"
+
+#: templates/_sky_section.html
+msgid "The star data did not load. Reload the page to try again."
+msgstr "恒星データを読み込めませんでした。ページを再読み込みしてください。"
+
+#: templates/_sky_section.html
+msgid "Add a location first."
+msgstr "先に観測地点を追加してください。"
+
+#: templates/_sky_section.html
+msgid "Planet"
+msgstr "惑星"
+
+#: templates/_sky_section.html
+msgid "south at the bottom"
+msgstr "下が南"
+
+#: templates/_sky_section.html
+msgid "north at the bottom"
+msgstr "下が北"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Zenith · field {fov}°"
+msgstr "天頂 · 視野 {fov}°"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Looking {direction} · altitude {alt}° · field {fov}°"
+msgstr "{direction}の方向 · 高度 {alt}° · 視野 {fov}°"
+
+#: templates/_sky_section.html
+msgid "Astr. dusk"
+msgstr "天文薄暮"
+
+#: templates/_sky_section.html
+msgid "Astr. dawn"
+msgstr "天文薄明"
+
+#: templates/_sky_section.html
+msgid "Horizon mask"
+msgstr "ホライゾンマスク"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Minimum altitude {n}°"
+msgstr "最低高度 {n}°"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "At {time}"
+msgstr "{time} 時点"
+
+#: templates/_sky_section.html
+msgid "Below the horizon"
+msgstr "地平線の下"
+
+#: templates/_sky_section.html
+msgid "Behind the horizon mask"
+msgstr "ホライゾンマスクの陰"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Below the {n}° minimum"
+msgstr "最低高度 {n}° 未満"
+
+#: templates/_sky_section.html
+msgid "Usable tonight"
+msgstr "今夜の撮影可能時間"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{minutes} min, {from}–{to}"
+msgstr "{minutes} 分、{from}–{to}"
+
+#: templates/_sky_section.html
+msgid "Never above your limit"
+msgstr "制限を超えません"
+
+#: templates/_sky_section.html
+msgid "No astronomical darkness"
+msgstr "天文学的な暗夜なし"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in 1 session"
+msgstr "{h} 時間（1 セッション）"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in {n} sessions"
+msgstr "{h} 時間（{n} セッション）"
+
+#: templates/base.html
+msgid "Star map: d3-celestial by Olaf Frohn, XHIP, IAU and Sky & Telescope. Milky Way: NASA/Goddard Scientific Visualization Studio, ESA/Gaia/DPAC."
+msgstr "星図：d3-celestial（Olaf Frohn）、XHIP、IAU、Sky & Telescope。天の川：NASA/Goddard Scientific Visualization Studio、ESA/Gaia/DPAC。"
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "更新提案"
 

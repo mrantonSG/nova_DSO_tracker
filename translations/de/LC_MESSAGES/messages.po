@@ -9163,6 +9163,178 @@ msgstr "+ Filter hinzufügen"
 msgid "This filter is already in the plan."
 msgstr "Dieser Filter ist bereits im Plan."
 
+#: templates/index.html
+msgid "Already imaged"
+msgstr "Bereits aufgenommen"
+
+#: templates/index.html templates/_sky_section.html
+msgid "Not imaged yet"
+msgstr "Noch nicht aufgenommen"
+
+#: templates/_sky_section.html
+msgid "Imaged"
+msgstr "Aufgenommen"
+
+#: templates/_sky_section.html
+msgid "Not yet"
+msgstr "Noch nicht"
+
+#: templates/_sky_section.html
+msgid "Pinned or in a project"
+msgstr "Angepinnt oder in einem Projekt"
+
+#: templates/_sky_section.html
+msgid "Night sky over your horizon. Drag or use the arrow keys to look around, plus and minus to zoom."
+msgstr "Nachthimmel über deinem Horizont. Ziehen oder Pfeiltasten zum Umsehen, Plus und Minus zum Zoomen."
+
+#: templates/_sky_section.html
+msgid "Look towards"
+msgstr "Blickrichtung"
+
+#: templates/_sky_section.html
+msgid "S"
+msgstr "S"
+
+#: templates/_sky_section.html
+msgid "NE"
+msgstr "NO"
+
+#: templates/_sky_section.html
+msgid "SE"
+msgstr "SO"
+
+#: templates/_sky_section.html
+msgid "SW"
+msgstr "SW"
+
+#: templates/_sky_section.html
+msgid "NW"
+msgstr "NW"
+
+#: templates/_sky_section.html
+msgid "Whole sky"
+msgstr "Ganzer Himmel"
+
+#: templates/_sky_section.html
+msgid "Zoom in"
+msgstr "Vergrößern"
+
+#: templates/_sky_section.html
+msgid "Zoom out"
+msgstr "Verkleinern"
+
+#: templates/_sky_section.html
+msgid "Open chart"
+msgstr "Diagramm öffnen"
+
+#: templates/_sky_section.html
+msgid "Open Solar System"
+msgstr "Sonnensystem öffnen"
+
+#: templates/_sky_section.html
+msgid "Time of night"
+msgstr "Uhrzeit der Nacht"
+
+#: templates/_sky_section.html
+msgid "The sky did not load. Reload the page to try again."
+msgstr "Der Himmel wurde nicht geladen. Lade die Seite neu, um es noch einmal zu versuchen."
+
+#: templates/_sky_section.html
+msgid "The star data did not load. Reload the page to try again."
+msgstr "Die Sterndaten wurden nicht geladen. Lade die Seite neu, um es noch einmal zu versuchen."
+
+#: templates/_sky_section.html
+msgid "Add a location first."
+msgstr "Füge zuerst einen Standort hinzu."
+
+#: templates/_sky_section.html
+msgid "Planet"
+msgstr "Planet"
+
+#: templates/_sky_section.html
+msgid "south at the bottom"
+msgstr "Süden unten"
+
+#: templates/_sky_section.html
+msgid "north at the bottom"
+msgstr "Norden unten"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Zenith · field {fov}°"
+msgstr "Zenit · Feld {fov}°"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Looking {direction} · altitude {alt}° · field {fov}°"
+msgstr "Blick {direction} · Höhe {alt}° · Feld {fov}°"
+
+#: templates/_sky_section.html
+msgid "Astr. dusk"
+msgstr "Astr. Abenddämmerung"
+
+#: templates/_sky_section.html
+msgid "Astr. dawn"
+msgstr "Astr. Morgendämmerung"
+
+#: templates/_sky_section.html
+msgid "Horizon mask"
+msgstr "Horizontmaske"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Minimum altitude {n}°"
+msgstr "Mindesthöhe {n}°"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "At {time}"
+msgstr "Um {time}"
+
+#: templates/_sky_section.html
+msgid "Below the horizon"
+msgstr "Unter dem Horizont"
+
+#: templates/_sky_section.html
+msgid "Behind the horizon mask"
+msgstr "Hinter der Horizontmaske"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Below the {n}° minimum"
+msgstr "Unter der Mindesthöhe von {n}°"
+
+#: templates/_sky_section.html
+msgid "Usable tonight"
+msgstr "Heute Nacht nutzbar"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{minutes} min, {from}–{to}"
+msgstr "{minutes} min, {from}–{to}"
+
+#: templates/_sky_section.html
+msgid "Never above your limit"
+msgstr "Nie über deinem Limit"
+
+#: templates/_sky_section.html
+msgid "No astronomical darkness"
+msgstr "Keine astronomische Dunkelheit"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in 1 session"
+msgstr "{h} h in 1 Sitzung"
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in {n} sessions"
+msgstr "{h} h in {n} Sitzungen"
+
+#: templates/base.html
+msgid "Star map: d3-celestial by Olaf Frohn, XHIP, IAU and Sky & Telescope. Milky Way: NASA/Goddard Scientific Visualization Studio, ESA/Gaia/DPAC."
+msgstr "Sternkarte: d3-celestial von Olaf Frohn, XHIP, IAU und Sky & Telescope. Milchstraße: NASA/Goddard Scientific Visualization Studio, ESA/Gaia/DPAC."
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr "Vorschläge aktualisieren"
 

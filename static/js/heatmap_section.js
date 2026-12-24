@@ -336,15 +336,16 @@
             (window.latestDSOData || []).forEach(d => {
                 showByName.set(String(d.Object), {
                     pinned: window.isPinnedValue(d.ActiveProject),
-                    statuses: Array.isArray(d.project_statuses) ? d.project_statuses : []
+                    statuses: Array.isArray(d.project_statuses) ? d.project_statuses : [],
+                    imaged: window.isImagedRow(d)
                 });
             });
         }
         // An object the dashboard rows lack (not loaded yet): the heatmap's own pin flag
         const passesShow = (i) => {
             if (showFilter === 'all') return true;
-            const state = showByName.get(String(data.ids[i])) || { pinned: data.active[i] === 1, statuses: [] };
-            return window.matchesShow(state.pinned, state.statuses, showFilter);
+            const state = showByName.get(String(data.ids[i])) || { pinned: data.active[i] === 1, statuses: [], imaged: null };
+            return window.matchesShow(state.pinned, state.statuses, showFilter, state.imaged);
         };
         console.log('[heatmap] renderHeatmapFromCache called, showFilter:', showFilter);
         // ----------------------------------

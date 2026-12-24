@@ -52,7 +52,7 @@ When opening Nova, you see a list of DSOs sorted by default by their current alt
 * **Observable Window:** The "Observable" column shows the minutes an object is visible between astronomical dusk and dawn.
 * **Quick View:** Click the 'i' icon next to an object's name to quickly see its inspiration image and altitude graph without leaving the dashboard.
 * **Live Updates:** The table is recalculated in your browser every 60 seconds, without a request to the server.
-* **Tabs:** Position, Properties, Outlook, Heatmap, Inspiration, Journal and Gallery. The **Gallery** tab shows your session and project photos as a card grid; click a tile to open that session or project.
+* **Tabs:** Position, Properties, Outlook, Heatmap, Sky, Inspiration, Journal and Gallery. The **Sky** tab shows your night sky as a planetarium, with your horizon mask and which objects you have already imaged. The **Gallery** tab shows your session and project photos as a card grid; click a tile to open that session or project.
 
 ![Dashboard overview](docs/Screenshot_71_dashboard.jpg)
 ![Dashboard in dark mode](docs/Screenshot_71_dashboard_dark.jpg)

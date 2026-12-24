@@ -1,0 +1,119 @@
+{# The Sky tab: a planetarium view. dashboard.js (openSky) loads the files named in the
+   data attributes when the tab first opens; static/js/nova_sky.js draws into it. #}
+<div id="sky-tab-content" style="display:none;"
+     data-css="{{ url_for('static', filename='css/sky_section.css') }}?v={{ version }}"
+     data-planets="{{ url_for('static', filename='js/nova_planets.js') }}?v={{ version }}"
+     data-script="{{ url_for('static', filename='js/nova_sky.js') }}?v={{ version }}"
+     data-stars="{{ url_for('static', filename='data/sky_data.json') }}?v={{ version }}"
+     data-solar-system="{{ url_for('core.solar_system') }}">
+    <div class="sky-panel" data-sky="panel">
+        <canvas data-sky="canvas" tabindex="0" role="img" aria-label="{{ _('Night sky over your horizon. Drag or use the arrow keys to look around, plus and minus to zoom.') }}"></canvas>
+        <div class="sky-controls sky-look" data-sky="look" role="group" aria-label="{{ _('Look towards') }}">
+            <button type="button" data-az="0">{{ _('N') }}</button>
+            <button type="button" data-az="90">{{ _('E') }}</button>
+            <button type="button" data-az="180">{{ _('S') }}</button>
+            <button type="button" data-az="270">{{ _('W') }}</button>
+            <button type="button" data-az="whole">{{ _('Whole sky') }}</button>
+        </div>
+        <div class="sky-controls sky-zoom" data-sky="zoom" role="group" aria-label="{{ _('Field of View') }}">
+            <button type="button" data-fov="180">180°</button>
+            <button type="button" data-fov="90">90°</button>
+            <button type="button" data-fov="30">30°</button>
+            <button type="button" data-fov="5">5°</button>
+            <button type="button" data-zoom="0.7" aria-label="{{ _('Zoom in') }}" title="{{ _('Zoom in') }}">+</button>
+            <button type="button" data-zoom="1.43" aria-label="{{ _('Zoom out') }}" title="{{ _('Zoom out') }}">−</button>
+        </div>
+        <div class="sky-where" data-sky="where"></div>
+        <div class="sky-message" data-sky="message" role="status" hidden></div>
+        <div class="sky-box sky-tip" data-sky="tip" hidden>
+            <figure hidden></figure>
+            <div class="sky-text"></div>
+        </div>
+        <div class="sky-box sky-card" data-sky="card" hidden>
+            <button type="button" class="sky-close" data-sky="close" aria-label="{{ _('Close') }}" title="{{ _('Close') }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+            <figure hidden></figure>
+            <div class="sky-text"></div>
+            <div class="sky-actions">
+                <button type="button" class="inline-button" data-sky="open-chart">{{ _('Open chart') }}</button>
+                <button type="button" class="inline-button-ghost" data-sky="open-framing">{{ _('Framing') }}</button>
+                <button type="button" class="inline-button" data-sky="open-body" hidden>{{ _('Open Solar System') }}</button>
+            </div>
+        </div>
+    </div>
+    <div class="sky-footer" data-sky="footer">
+        <output class="sky-clock" data-sky="clock">--:--</output>
+        <button type="button" class="inline-button-ghost sky-now" data-sky="now" style="visibility: hidden;">{{ _('Now') }}</button>
+        <div class="sky-time">
+            <input type="range" data-sky="time" aria-label="{{ _('Time of night') }}">
+            <div class="sky-ticks" data-sky="ticks"></div>
+        </div>
+        <div class="sky-key">
+            <span><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="5" fill="currentColor"/></svg>{{ _('Imaged') }}</span>
+            <span><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="4"/><circle cx="9" cy="9" r="7.6"/></svg>{{ _('Pinned or in a project') }}</span>
+            <span><svg class="is-open" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="5"/></svg>{{ _('Not imaged yet') }}</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    Object.assign(window.novaI18n, {
+        sky_loading: {{ _('Loading...') | tojson }},
+        sky_failed: {{ _('The sky did not load. Reload the page to try again.') | tojson }},
+        sky_no_stars: {{ _('The star data did not load. Reload the page to try again.') | tojson }},
+        sky_no_location: {{ _('Add a location first.') | tojson }},
+        sky_dir_n: {{ _('N') | tojson }},
+        sky_dir_ne: {{ _('NE') | tojson }},
+        sky_dir_e: {{ _('E') | tojson }},
+        sky_dir_se: {{ _('SE') | tojson }},
+        sky_dir_s: {{ _('S') | tojson }},
+        sky_dir_sw: {{ _('SW') | tojson }},
+        sky_dir_w: {{ _('W') | tojson }},
+        sky_dir_nw: {{ _('NW') | tojson }},
+        sky_moon: {{ _('Moon') | tojson }},
+        sky_mercury: {{ _('Mercury') | tojson }},
+        sky_venus: {{ _('Venus') | tojson }},
+        sky_mars: {{ _('Mars') | tojson }},
+        sky_jupiter: {{ _('Jupiter') | tojson }},
+        sky_saturn: {{ _('Saturn') | tojson }},
+        sky_uranus: {{ _('Uranus') | tojson }},
+        sky_neptune: {{ _('Neptune') | tojson }},
+        sky_planet: {{ _('Planet') | tojson }},
+        sky_whole: {{ _('Whole sky') | tojson }},
+        sky_south_down: {{ _('south at the bottom') | tojson }},
+        sky_north_down: {{ _('north at the bottom') | tojson }},
+        sky_at_zenith: {{ _('Zenith · field {fov}°') | tojson }},
+        sky_looking: {{ _('Looking {direction} · altitude {alt}° · field {fov}°') | tojson }},
+        sky_sunset: {{ _('Sunset') | tojson }},
+        sky_sunrise: {{ _('Sunrise') | tojson }},
+        sky_dusk: {{ _('Astr. dusk') | tojson }},
+        sky_dawn: {{ _('Astr. dawn') | tojson }},
+        sky_mask: {{ _('Horizon mask') | tojson }},
+        sky_minimum: {{ _('Minimum altitude {n}°') | tojson }},
+        sky_at_time: {{ _('At {time}') | tojson }},
+        sky_below_horizon: {{ _('Below the horizon') | tojson }},
+        sky_behind_mask: {{ _('Behind the horizon mask') | tojson }},
+        sky_below_minimum: {{ _('Below the {n}° minimum') | tojson }},
+        sky_usable: {{ _('Usable tonight') | tojson }},
+        sky_usable_value: {{ _('{minutes} min, {from}–{to}') | tojson }},
+        sky_never: {{ _('Never above your limit') | tojson }},
+        sky_no_darkness: {{ _('No astronomical darkness') | tojson }},
+        sky_imaged: {{ _('Imaged') | tojson }},
+        sky_not_yet: {{ _('Not yet') | tojson }},
+        sky_hours_one: {{ _('{h} h in 1 session') | tojson }},
+        sky_hours_many: {{ _('{h} h in {n} sessions') | tojson }},
+        sky_project: {{ _('Project') | tojson }},
+        sky_pinned: {{ _('Pinned') | tojson }},
+        sky_in_planning: {{ _('In Planning') | tojson }},
+        sky_in_progress: {{ _('In Progress') | tojson }},
+        sky_completed: {{ _('Completed') | tojson }},
+        sky_on_hold: {{ _('On Hold') | tojson }},
+        sky_abandoned: {{ _('Abandoned') | tojson }},
+        sky_size: {{ _('Size') | tojson }},
+        sky_magnitude: {{ _('Magnitude') | tojson }},
+        sky_brightness: {{ _('Brightness') | tojson }},
+        sky_illuminated: {{ _('Illuminated') | tojson }},
+        sky_diameter: {{ _('Diameter') | tojson }}
+    });
+</script>

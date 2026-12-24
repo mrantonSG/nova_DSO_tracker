@@ -8382,6 +8382,178 @@ msgstr ""
 msgid "Internet connection is back — Offline view switched off."
 msgstr ""
 
+#: templates/index.html
+msgid "Already imaged"
+msgstr ""
+
+#: templates/index.html templates/_sky_section.html
+msgid "Not imaged yet"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Imaged"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Not yet"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Pinned or in a project"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Night sky over your horizon. Drag or use the arrow keys to look around, plus and minus to zoom."
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Look towards"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "S"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "NE"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "SE"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "SW"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "NW"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Whole sky"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Zoom in"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Zoom out"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Open chart"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Open Solar System"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Time of night"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "The sky did not load. Reload the page to try again."
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "The star data did not load. Reload the page to try again."
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Add a location first."
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Planet"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "south at the bottom"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "north at the bottom"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Zenith · field {fov}°"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Looking {direction} · altitude {alt}° · field {fov}°"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Astr. dusk"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Astr. dawn"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Horizon mask"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Minimum altitude {n}°"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "At {time}"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Below the horizon"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Behind the horizon mask"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "Below the {n}° minimum"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Usable tonight"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{minutes} min, {from}–{to}"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "Never above your limit"
+msgstr ""
+
+#: templates/_sky_section.html
+msgid "No astronomical darkness"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in 1 session"
+msgstr ""
+
+#: templates/_sky_section.html
+#, python-brace-format
+msgid "{h} h in {n} sessions"
+msgstr ""
+
+#: templates/base.html
+msgid "Star map: d3-celestial by Olaf Frohn, XHIP, IAU and Sky & Telescope. Milky Way: NASA/Goddard Scientific Visualization Studio, ESA/Gaia/DPAC."
+msgstr ""
+
 #~ msgid "Refresh Suggestions"
 #~ msgstr ""
 

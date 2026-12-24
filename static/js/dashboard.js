@@ -118,6 +118,8 @@
         let timerUpdateIntervalId = null; // 1-second interval for countdown display
         let askNovaController = null; // AbortController for Ask Nova requests
         let askNovaTimeoutId = null; // Timeout ID for Ask Nova requests
+        let skyView = null; // The Sky tab (NovaSky.create), once it has been opened
+        let skyLoading = null; // Promise of its files, while they load
     
         // --- ADDED FOR SAVED VIEWS ---
         let savedViewsDropdown, saveViewBtn, deleteViewBtn;
@@ -131,6 +133,7 @@
         // 'pinned' is AstroObject.active_project (ActiveProject). The project values
         // match when ANY of the object's projects has the status (project_statuses,
         // from /api/desktop_library and the batch rows: enabled objects only).
+        // 'imaged' and 'not-imaged' go by the recorded time of its sessions (isImagedRow).
         const SHOW_FILTER_STATUSES = {
             'active': ['In Planning', 'In Progress'],
             'in-planning': ['In Planning'],
@@ -146,17 +149,31 @@
             return ap === true || ap === 1 || ap === '1' || ap === 'true';
         }
 
-        /** Whether an object passes the Show: menu: `pinned` a boolean, `statuses` its projects' statuses. */
-        function matchesShow(pinned, statuses, filter = getShowFilter()) {
+        /** Whether a dashboard row's object has recorded time: true, false, or null when unknown. */
+        function isImagedRow(row) {
+            const minutes = row ? row.imaged_minutes : null;
+            return typeof minutes === 'number' ? minutes > 0 : null;
+        }
+
+        /**
+         * Whether an object passes the Show: menu: `pinned` a boolean, `statuses` its
+         * projects' statuses, `imaged` true, false or null (unknown: neither imaged nor
+         * not imaged). A filter value this does not know shows nothing.
+         */
+        function matchesShow(pinned, statuses, filter = getShowFilter(), imaged = null) {
+            if (filter === 'all') return true;
             if (filter === 'pinned') return !!pinned;
+            if (filter === 'imaged') return imaged === true;
+            if (filter === 'not-imaged') return imaged === false;
             const wanted = SHOW_FILTER_STATUSES[filter];
-            if (!wanted) return true; // 'all'
+            if (!wanted) return false;
             return Array.isArray(statuses) && statuses.some(status => wanted.includes(status));
         }
 
         // The heatmap (heatmap_section.js) filters with the same rule
         window.getShowFilter = getShowFilter;
         window.matchesShow = matchesShow;
+        window.isImagedRow = isImagedRow;
         window.isPinnedValue = isPinnedValue;
         let currentOutlookSort = { columnKey: 'date', ascending: true };
         let novaRankMap = {}; // <--- NOVA RANKING PERSISTENCE - stores object names (uppercase) to rank data
@@ -859,6 +876,7 @@
             const heatmapWrapper = document.getElementById('heatmap-tab-content');
             const inspirationWrapper = document.getElementById('inspiration-tab-content'); // NEW
             const galleryWrapper = document.getElementById('gallery-tab-content');
+            const skyWrapper = document.getElementById('sky-tab-content');
 
             document.querySelectorAll('.tab-button').forEach(button => {
                 button.classList.toggle('active', button.dataset.tab === activeTab);
@@ -871,6 +889,8 @@
             if (heatmapWrapper) heatmapWrapper.style.display = 'none';
             if (inspirationWrapper) inspirationWrapper.style.display = 'none'; // NEW
             if (galleryWrapper) galleryWrapper.style.display = 'none';
+            if (skyWrapper) skyWrapper.style.display = 'none';
+            if (skyView && activeTab !== 'sky') skyView.hide();
 
             if (dsoLoadingDiv) dsoLoadingDiv.style.display = 'none';
     
@@ -900,6 +920,9 @@
                 if (typeof fetchAndRenderHeatmap === 'function') {
                     fetchAndRenderHeatmap();
                 }
+            } else if (activeTab === 'sky') {
+                if (skyWrapper) skyWrapper.style.display = 'block';
+                openSky();
             } else if (activeTab === 'inspiration') { // NEW BLOCK
                 if (inspirationWrapper) inspirationWrapper.style.display = 'block';
                 if (typeof renderInspirationGrid === 'function') {
@@ -923,6 +946,69 @@
 
             localStorage.setItem('activeTab', activeTab);
             updateRemoveFiltersButtonVisibility();
+        }
+
+        /** Show the Sky tab; its code, styles and star data load the first time. */
+        function openSky() {
+            if (skyView) {
+                skyView.show();
+                refreshSky(!activeFetchController);
+                return;
+            }
+            const el = document.getElementById('sky-tab-content');
+            if (!el || skyLoading) return;
+            const load = (tag, props) => new Promise((resolve, reject) => {
+                const node = Object.assign(document.createElement(tag), props);
+                node.onload = resolve;
+                node.onerror = () => { node.remove(); reject(new Error('not loaded: ' + (props.src || props.href))); };
+                document.head.appendChild(node);
+            });
+            const say = text => {
+                const box = el.querySelector('[data-sky="message"]');
+                box.textContent = text;
+                box.hidden = !text;
+            };
+            say(window.t('sky_loading'));
+            skyLoading = Promise.all([
+                load('link', { rel: 'stylesheet', href: el.dataset.css }),
+                load('script', { src: el.dataset.planets }),
+                load('script', { src: el.dataset.script }),
+            ]).then(() => {
+                skyView = window.NovaSky.create(el, {
+                    dataUrl: el.dataset.stars,
+                    index: window.NOVA_INDEX,
+                    guest: IS_GUEST_USER,
+                    lang: document.documentElement.lang,
+                    t: window.t,
+                    openChart: (name, tab) => showGraph(name, null, tab),
+                    openBody: body => { window.location.href = el.dataset.solarSystem + '?body=' + encodeURIComponent(body); },
+                });
+                if (activeTab === 'sky') openSky();
+            }).catch(e => {
+                console.warn('[sky]', e);
+                say(window.t('sky_failed'));
+            }).finally(() => { skyLoading = null; });
+        }
+
+        /**
+         * Hand the Sky tab what the other tabs show: the rows left by the column filters
+         * and Show: (all of them without a filter), and the location inputs. `settled`:
+         * no load is under way, so missing inputs (server fallback) will not come.
+         */
+        function refreshSky(settled) {
+            if (!skyView || activeTab !== 'sky') return;
+            const location = sessionStorage.getItem('selectedLocation');
+            const simDateVal = document.getElementById('sim-date-input')?.value;
+            const simDate = document.getElementById('sim-mode-toggle')?.checked && simDateVal ? simDateVal : null;
+            const state = localDashboardState;
+            const current = state && state.location === location && state.simDate === simDate;
+            skyView.update({
+                location: location,
+                simDate: simDate,
+                inputs: current ? state.inputs : null,
+                rows: (window.isListFiltered ? window.currentFilteredData : window.latestDSOData) || [],
+                settled: settled
+            });
         }
 
         function renderGalleryGrid() {
@@ -2162,6 +2248,7 @@
             // Show: menu state, on every row (impossible and error rows included)
             row.dataset.pinned = isPinnedValue(objectData.ActiveProject) ? 'true' : 'false';
             row.dataset.projectStatuses = JSON.stringify(Array.isArray(objectData.project_statuses) ? objectData.project_statuses : []);
+            row.dataset.imaged = String(isImagedRow(objectData)); // 'true', 'false' or 'null'
     
             if (objectData.error === true || (objectData['Common Name'] && String(objectData['Common Name']).startsWith("Error:"))) {
                 row.style.backgroundColor = getDangerBgColor();
@@ -2385,6 +2472,7 @@
 
         tbody.dataset.loading = 'false';
         updateStatusStrip();
+        refreshSky(true);
 
         // 2. NOW it is safe to update the Inspiration grid with filtered data
         // Skip on background refresh: auto-refresh was removed intentionally (see renderRows note — prevents jarring shuffles).
@@ -2637,7 +2725,8 @@
             if (showRow && showFilter !== 'all') {
                 let statuses = [];
                 try { statuses = JSON.parse(rows[i].dataset.projectStatuses || '[]'); } catch (e) { statuses = []; }
-                if (!matchesShow(rows[i].dataset.pinned === 'true', statuses, showFilter)) {
+                const imaged = { 'true': true, 'false': false }[rows[i].dataset.imaged] ?? null;
+                if (!matchesShow(rows[i].dataset.pinned === 'true', statuses, showFilter, imaged)) {
                     showRow = false;
                 }
             }
@@ -2679,6 +2768,7 @@
     
           updateRemoveFiltersButtonVisibility();
           if (outlookDataLoaded) { renderOutlookTable(); }
+          refreshSky(!activeFetchController);
         }
     
         function saveFilter(inputElement, columnKey, tableType = 'dso') {
@@ -2815,6 +2905,8 @@
            loadOutlook(true);
         } else if (activeTab === 'heatmap') {
            fetchAndRenderHeatmap();
+        } else if (activeTab === 'sky') {
+           refreshSky(false);
         }
     }
     
@@ -3579,7 +3671,8 @@
             // --- Show: menu, matched by object name against the dashboard rows ---
             // Outlook covers pinned objects (enabled or not) and enabled objects with an
             // active project. latestDSOData holds every enabled object, so a row whose
-            // object is not there is a disabled pinned object: pinned, no statuses.
+            // object is not there is a disabled pinned object: pinned, no statuses, and
+            // not known whether it was imaged.
             // Before the rows have loaded this guess covers every row; finalizeFetch()'s
             // filterTable() redraws this table once they are in.
             const showFilter = getShowFilter();
@@ -3588,7 +3681,8 @@
                 window.latestDSOData.forEach(d => {
                     showByName.set(String(d.Object), {
                         pinned: isPinnedValue(d.ActiveProject),
-                        statuses: Array.isArray(d.project_statuses) ? d.project_statuses : []
+                        statuses: Array.isArray(d.project_statuses) ? d.project_statuses : [],
+                        imaged: isImagedRow(d)
                     });
                 });
             }
@@ -3609,8 +3703,8 @@
             let filteredData = allOutlookOpportunities.filter(opp => {
                 // --- Show: menu ---
                 if (showFilter !== 'all') {
-                    const state = showByName.get(String(opp.object_name)) || { pinned: true, statuses: [] };
-                    if (!matchesShow(state.pinned, state.statuses, showFilter)) return false;
+                    const state = showByName.get(String(opp.object_name)) || { pinned: true, statuses: [], imaged: null };
+                    if (!matchesShow(state.pinned, state.statuses, showFilter, state.imaged)) return false;
                 }
                 // ------------------
     

@@ -79,6 +79,7 @@
     <button class="tab-button" data-tab="properties">{{ _('Properties') }}</button>
     <button class="tab-button" data-tab="outlook">{{ _('Outlook') }}</button>
     <button class="tab-button" data-tab="heatmap">{{ _('Heatmap') }}</button>
+    <button class="tab-button" data-tab="sky">{{ _('Sky') }}</button>
     <button class="tab-button" data-tab="inspiration">{{ _('Inspiration') }}</button> <button class="tab-button" data-tab="journal">{{ _('Journal') }}</button>
     <button class="tab-button" data-tab="gallery">{{ _('Gallery') }}</button>
 
@@ -107,6 +108,8 @@
             <option value="active">{{ _('Active projects') }}</option>
             <option value="in-planning">{{ _('In Planning') }}</option>
             <option value="in-progress">{{ _('In Progress') }}</option>
+            <option value="imaged">{{ _('Already imaged') }}</option>
+            <option value="not-imaged">{{ _('Not imaged yet') }}</option>
         </select>
 
         {% if ai_enabled %}
@@ -255,6 +258,7 @@
         </table>
     </div>
     {% include '_heatmap_section.html' %}
+    {% include '_sky_section.html' %}
     {% include '_inspiration_section.html' %}
 
     <div id="gallery-tab-content" style="display:none;">

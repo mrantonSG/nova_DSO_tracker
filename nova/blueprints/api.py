@@ -15,7 +15,7 @@ from flask import (
 )
 from flask_login import login_required, current_user
 from flask_babel import gettext as _
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -2484,8 +2484,9 @@ def api_mobile_up_now_inputs():
 
 
 def _desktop_library_fields(db, user_id, objects):
-    """{AstroObject.id: {framing_rig, has_notes, session_count, project_statuses}}
-    for `objects`: the four fields a desktop dashboard row adds to obj.to_dict().
+    """{AstroObject.id: {framing_rig, has_notes, session_count, imaged_minutes,
+    imaged_sessions, project_statuses}} for `objects`: the fields a desktop dashboard
+    row adds to obj.to_dict().
     Shared by /api/get_desktop_data_batch and /api/desktop_library so they cannot
     drift.
 
@@ -2493,6 +2494,11 @@ def _desktop_library_fields(db, user_id, objects):
     object's record UID. project_statuses is the sorted, de-duplicated statuses of
     the projects whose target_object_record_uid is the object's UID ([] for an
     object without a UID); the dashboard's Show: menu filters on it.
+
+    imaged_minutes is the recorded integration time of the sessions linked to the
+    object by object_record_uid, drafts included, and imaged_sessions how many of
+    them have any. Never summed through projects, so a session in two projects
+    counts once. An object is "imaged" when imaged_minutes is above 0.
     """
     object_uids = [obj.record_uid for obj in objects if obj.record_uid]
     # framing_rig label: the user's rig found by the framing's rig UID; the
@@ -2508,18 +2514,24 @@ def _desktop_library_fields(db, user_id, objects):
             framing_map[f.object_record_uid] = rig.rig_name if rig else None
         else:
             framing_map[f.object_record_uid] = f.rig_name
+    minutes = JournalSession.calculated_integration_time_minutes
     session_map = {
-        row[0]: row[1] for row in db.query(JournalSession.object_record_uid, func.count(JournalSession.id))
+        row[0]: row[1:] for row in db.query(
+            JournalSession.object_record_uid, func.count(JournalSession.id),
+            func.coalesce(func.sum(minutes), 0), func.count(case((minutes > 0, 1))))
         .filter(JournalSession.user_id == user_id,
                 JournalSession.object_record_uid.in_(object_uids))
         .group_by(JournalSession.object_record_uid).all()
     }
+    no_sessions = (0, 0, 0)
     statuses_map = project_statuses_by_object_uid(db, user_id)
     return {
         obj.id: {
             'framing_rig': framing_map.get(obj.record_uid) or '',
             'has_notes': bool(re.sub(r'<[^>]+>', '', obj.project_name or '').strip().lower() not in ('none', '')),
-            'session_count': session_map.get(obj.record_uid, 0),
+            'session_count': session_map.get(obj.record_uid, no_sessions)[0],
+            'imaged_minutes': session_map.get(obj.record_uid, no_sessions)[1],
+            'imaged_sessions': session_map.get(obj.record_uid, no_sessions)[2],
             'project_statuses': statuses_map.get(obj.record_uid, []) if obj.record_uid else [],
         }
         for obj in objects
@@ -2619,8 +2631,8 @@ def api_desktop_inputs():
 def api_desktop_library():
     """The desktop dashboard's library columns, with no astronomy: one row per
     enabled object, in /api/get_desktop_data_batch's order (object_name), each
-    the batch row's non-astronomy fields: obj.to_dict() plus framing_rig,
-    has_notes and session_count. No location involved. Read-only.
+    the batch row's non-astronomy fields: obj.to_dict() plus
+    _desktop_library_fields(). No location involved. Read-only.
 
     Guest access matches /api/get_desktop_data_batch.
     """

@@ -50,5 +50,6 @@ L'onglet **Inspiration** offre une façon graphique de parcourir les cibles pote
 * **Propriétés :** Données statiques comme Magnitude, Taille et Constellation.
 * **Perspectives :** Une prévision à long terme montrant les meilleures nuits pour imager vos objets épinglés et vos projets actifs (En planification ou En cours).
 * **Heatmap :** Un calendrier annuel visuel montrant quand les objets sont visibles.
+* **Ciel :** Votre ciel nocturne comme dans un planétarium, avec votre masque d'horizon et tous vos objets. Les marqueurs pleins sont déjà photographiés, un double anneau signifie épinglé ou dans un projet (En planification ou En cours), un contour fin pas encore photographié. Faites glisser pour regarder autour, utilisez la molette pour zoomer et déplacez le curseur pour changer l'heure. Cliquez sur un objet pour ouvrir son graphique ou son cadrage.
 * **Inspiration :** Une galerie visuelle des cibles actuellement visibles avec images et résumés.
 * **Journal :** Une liste d'accès rapide de toutes vos sessions enregistrées.

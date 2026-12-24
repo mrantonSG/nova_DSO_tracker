@@ -335,6 +335,10 @@
         /* This ID is now just for width */
         width: 170px;
     }
+    /* Room for the longer tab names (de, fr) next to "Remove Filter" */
+    @media (max-width: 1439px) {
+        #saved-views-container #saved-views-dropdown { width: 120px; min-width: 120px; }
+    }
     /* --- END: Unified Dropdown Styling --- */
 
 

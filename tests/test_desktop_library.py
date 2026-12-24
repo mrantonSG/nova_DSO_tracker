@@ -3,7 +3,7 @@
 The browser computes the astronomy columns itself (static/js/nova_astro.js) and
 takes everything else from here: per enabled object, the non-astronomy fields of
 the /api/get_desktop_data_batch row (obj.to_dict() plus framing_rig, has_notes,
-session_count, project_statuses), in the batch's order. These tests pin the two
+session_count, imaged_minutes, imaged_sessions, project_statuses), in the batch's order. These tests pin the two
 together by walking every batch page, and cover the added fields' edge cases, user
 isolation, auth, and the settings.skyglow_flags gate /api/desktop_inputs now carries.
 """
@@ -17,6 +17,7 @@ from nova.models import AstroObject, DbUser, JournalSession, Location, Project, 
 
 LOC_NAME = "Default Test Loc"  # created by the conftest client fixture (lat 50, lon 10, UTC)
 LIBRARY_KEYS = set(AstroObject().to_dict()) | {"framing_rig", "has_notes", "session_count",
+                                                "imaged_minutes", "imaged_sessions",
                                                 "project_statuses"}
 
 
@@ -207,6 +208,57 @@ def test_session_count(client, db_session):
 
     assert rows["S1"]["session_count"] == 3
     assert rows["M42"]["session_count"] == 0
+
+
+# --- imaged_minutes, imaged_sessions ------------------------------------------------------
+
+def test_imaged_minutes_count_each_session_once_and_never_through_projects(client, db_session):
+    """Recorded minutes by the session's own object UID: a session in two projects counts
+    once, drafts count, sessions without time add nothing, and a project aimed at an
+    object brings it no minutes."""
+    user = _user(db_session)
+    one, two = (AstroObject(user_id=user.id, object_name=n, ra_hours=5.0, dec_deg=10.0) for n in ("I1", "I2"))
+    db_session.add_all([one, two])
+    db_session.flush()
+    projects = [Project(id=f"im-{n}", user_id=user.id, name=n, status="In Progress",
+                        target_object_name="I2", target_object_record_uid=two.record_uid) for n in "ab"]
+    db_session.add_all(projects)
+
+    def session(day, minutes, **extra):
+        s = JournalSession(user_id=user.id, date_utc=date(2025, 1, day), object_name="I1",
+                           object_record_uid=one.record_uid, calculated_integration_time_minutes=minutes, **extra)
+        db_session.add(s)
+        return s
+
+    session(1, 60.0, project_id="im-a").projects.extend(projects)
+    session(2, 30.5, draft=True)
+    session(3, None)
+    session(4, 0)
+    db_session.commit()
+
+    rows = _by_name(_assert_library_matches_batch(client, LOC_NAME))
+
+    assert (rows["I1"]["imaged_minutes"], rows["I1"]["imaged_sessions"]) == (90.5, 2)
+    assert rows["I1"]["session_count"] == 4
+    assert (rows["I2"]["imaged_minutes"], rows["I2"]["imaged_sessions"]) == (0, 0)
+    assert (rows["M42"]["imaged_minutes"], rows["M42"]["imaged_sessions"]) == (0, 0)
+
+
+def test_imaged_minutes_never_count_another_users_sessions(multi_user_client, db_session):
+    client, ids = multi_user_client
+    a_id, b_id = ids["user_a_id"], ids["user_b_id"]
+    obj = AstroObject(user_id=a_id, object_name="Shared UID", ra_hours=1.0, dec_deg=40.0)
+    db_session.add(obj)
+    db_session.flush()
+    for owner, minutes in ((a_id, 10.0), (b_id, 500.0)):
+        db_session.add(JournalSession(user_id=owner, date_utc=date(2025, 1, 1), object_name="Shared UID",
+                                      object_record_uid=obj.record_uid,
+                                      calculated_integration_time_minutes=minutes))
+    db_session.commit()
+
+    row = _by_name(_assert_library_matches_batch(client, "UserA_Home"))["Shared UID"]
+
+    assert (row["imaged_minutes"], row["imaged_sessions"]) == (10.0, 1)
 
 
 # --- project_statuses ---------------------------------------------------------------------
