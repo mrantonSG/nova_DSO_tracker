@@ -61,6 +61,12 @@ def get_ai_response(prompt: str, system: str = None, stream: bool = False, max_t
         raise AIServiceError(f"Unsupported AI provider: {provider}")
 
 
+def _no_text_error(stop_reason) -> AIServiceError:
+    """The error for an Anthropic answer without any text, e.g. when thinking
+    used up max_tokens or the request was refused."""
+    return AIServiceError(f"The AI returned no text (stop reason: {stop_reason or 'unknown'}).")
+
+
 def _call_anthropic(api_key: str, model: str, prompt: str, system: str = None, max_tokens: int = 1500, timeout: int = 120) -> str:
     """Call the Anthropic API."""
     try:
@@ -78,7 +84,11 @@ def _call_anthropic(api_key: str, model: str, prompt: str, system: str = None, m
             kwargs["system"] = system
 
         response = client.messages.create(**kwargs)
-        return response.content[0].text
+        # Newer models can put thinking blocks before the text.
+        text = "".join(block.text for block in response.content if block.type == "text")
+        if not text.strip():
+            raise _no_text_error(response.stop_reason)
+        return text
     except Exception as e:
         raise AIServiceError(str(e))
 
@@ -208,11 +218,19 @@ def _stream_anthropic(api_key: str, model: str, prompt: str, system: str = None,
         if system is not None:
             kwargs["system"] = system
 
+        has_text = False
+        stop_reason = None
         with client.messages.create(**kwargs) as stream:
             for event in stream:
                 if event.type == "content_block_delta":
-                    if hasattr(event.delta, "text"):
+                    # Thinking arrives as other delta types, which are skipped.
+                    if event.delta.type == "text_delta":
+                        has_text = has_text or bool(event.delta.text.strip())
                         yield event.delta.text
+                elif event.type == "message_delta":
+                    stop_reason = event.delta.stop_reason
+        if not has_text:
+            raise _no_text_error(stop_reason)
     except Exception as e:
         raise AIServiceError(str(e))
 

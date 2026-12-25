@@ -457,10 +457,10 @@ AI_PROVIDER=anthropic
 AI_API_KEY=sk-ant-...
 
 # Model name (must match your provider)
-#   Anthropic: claude-sonnet-4-6, claude-haiku-4-5-20251001
+#   Anthropic: claude-sonnet-5-6, claude-haiku-5-5
 #   OpenAI:    gpt-4o, gpt-4o-mini
 #   Ollama:    llama3, mistral, qwen2.5
-AI_MODEL=claude-sonnet-4-6
+AI_MODEL=claude-sonnet-5-6
 
 # Base URL — required for openai-compatible and ollama, ignored otherwise
 #   Ollama (local):  http://localhost:11434

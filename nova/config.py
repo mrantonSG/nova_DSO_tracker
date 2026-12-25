@@ -206,7 +206,7 @@ TRANSLATION_STATUS = {
 # --- AI Configuration ---
 AI_PROVIDER = config('AI_PROVIDER', default='anthropic')
 AI_API_KEY = config('AI_API_KEY', default='')
-AI_MODEL = config('AI_MODEL', default='claude-sonnet-4-20250514')
+AI_MODEL = config('AI_MODEL', default='claude-sonnet-5-6')
 AI_BASE_URL = config('AI_BASE_URL', default='')
 AI_ALLOWED_USERS = config('AI_ALLOWED_USERS', default='')
 
