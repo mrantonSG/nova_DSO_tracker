@@ -2547,6 +2547,7 @@ td[onclick],
 :root[data-theme="dark"] body {
   background: radial-gradient(ellipse at 20% 0%, #161e2a 0%, #0f1118 50%);
   background-attachment: fixed;
+  background-color: var(--nova-bg);
 }
 
 /* =================================================================
@@ -2593,6 +2594,25 @@ td[onclick],
 /* Smooth scrolling for the whole page */
 html {
   scroll-behavior: smooth;
+}
+
+/* The header icons keep the same x position on pages with and without a vertical
+   scroll bar. Classic bars: the gutter is always reserved. Overlay bars: "thin" makes
+   the page use the native bar, which takes no space, where ::-webkit-scrollbar would
+   take 6px. Not inherited, so inner scroll areas keep the custom bar. */
+html {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+/* Dark mode: a dark track for the page's own (native) scroll bar. Inherited, so body
+   sets it back; form controls and inner scroll areas are not affected. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] body {
+  color-scheme: normal;
 }
 
 /* Prevent text selection on UI elements that shouldn't be selectable */
